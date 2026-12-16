@@ -8,7 +8,7 @@ import io.jsonwebtoken.security.Keys;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.data.redis.core.script.DigestUtils;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -62,7 +62,7 @@ public class TokenProvider {
 
     // Refresh Token 저장용 해쉬 생성
     public String hashRefreshToken(String refreshToken) {
-        return DigestUtils.sha1DigestAsHex(refreshToken);
+        return DigestUtils.sha256Hex(refreshToken);
     }
 
     // JWT 생성 모듈
@@ -89,7 +89,15 @@ public class TokenProvider {
             throw new JwtException("INVALID_TOKEN_TYPE:ACCESS");
         }
 
-        return toUserInfo(claims);
+        try {
+            TokenUserInfo info = toUserInfo(claims);
+            if (info.getUserId() == null || info.getUserId().isBlank()) {
+                throw new JwtException("INVALID_JWT");
+            }
+            return info;
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new JwtException("INVALID_JWT", e);
+        }
     }
 
     // JWT 내부 파싱(서명 + 만료 검출)
@@ -101,7 +109,7 @@ public class TokenProvider {
                     .parseClaimsJws(token)
                     .getBody();
         } catch (ExpiredJwtException e) {
-            throw new JwtException("TOKEN_EXPIRED");
+            throw e;
         } catch (JwtException e) {
             throw new JwtException("INVALID_JWT");
         }

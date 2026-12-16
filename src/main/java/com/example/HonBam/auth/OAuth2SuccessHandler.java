@@ -113,7 +113,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         response.addHeader(HttpHeaders.SET_COOKIE,
                 cookieUtil.createAccessCookie( access).toString());
         response.addHeader(HttpHeaders.SET_COOKIE,
-                cookieUtil.createRefreshCookie(refreshHash).toString());
+                cookieUtil.createRefreshCookie(refresh).toString());
 
         // 7. 프론트로 리다이렉트
         response.sendRedirect(successRedirectUrl);

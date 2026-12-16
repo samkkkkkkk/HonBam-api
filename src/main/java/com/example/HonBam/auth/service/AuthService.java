@@ -224,7 +224,7 @@ public class AuthService {
             throw new InvalidRefreshTokenException("INVALID");
         }
 
-        // DB 검증
+        // 행 잠금을 트랜잭션 종료까지 유지해 동일 Refresh Token의 동시 사용을 차단한다.
         RefreshToken rt = refreshTokenRepository.findByTokenHash(refreshHash)
                 .orElseThrow(() -> new InvalidRefreshTokenException("REVOKED"));
         if (rt.isRevoked()) {

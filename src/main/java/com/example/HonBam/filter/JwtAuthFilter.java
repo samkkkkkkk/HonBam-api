@@ -33,8 +33,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request)  {
-        // OPTIONS는 항상 skip
-        return "OPTIONS".equalsIgnoreCase(request.getMethod());
+        // 토큰 갱신은 Access Token 대신 Refresh Token으로 검증한다.
+        return "OPTIONS".equalsIgnoreCase(request.getMethod())
+                || ("POST".equalsIgnoreCase(request.getMethod())
+                && (request.getContextPath() + "/api/auth/refresh").equals(request.getRequestURI()));
     }
 
     @Override
