@@ -47,9 +47,11 @@ public class WsTicketController {
 
         try {
             wsTicketRedisTemplate.opsForValue().set(key, wsTicket, ttl, TimeUnit.SECONDS);
-            log.info("티켓 발급: {} -> {}", ticket, user.getUserId());
+            log.debug("티켓 발급: userId={}", user.getUserId());
         } catch (Exception e) {
-            log.error("티켓 저장 실패: {}", e.getMessage(), e);
+            // 저장 실패 시 사용할 수 없는 티켓을 반환하지 않음
+            log.error("티켓 저장 실패: userId={}", user.getUserId(), e);
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
 
         return ResponseEntity.ok(Map.of("ticket", ticket));

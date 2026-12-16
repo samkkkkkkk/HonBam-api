@@ -11,6 +11,7 @@ import com.example.HonBam.chatapi.repository.ChatMediaRepository;
 import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomUserRepository;
+import com.example.HonBam.exception.ChatRoomAccessException;
 import com.example.HonBam.exception.ChatRoomNotFoundException;
 import com.example.HonBam.upload.service.PresignedUrlService;
 import lombok.RequiredArgsConstructor;
@@ -49,10 +50,11 @@ public class ChatMessageService {
     }
 
     // Cursor Before 방식
-    @Transactional
-    public List<ChatMessageResponseDTO> getMessagesCursor(String roomUuid, Long cursorId, int limit) {
+    @Transactional(readOnly = true)
+    public List<ChatMessageResponseDTO> getMessagesCursor(String roomUuid, String userId, Long cursorId, int limit) {
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
                 .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
+        validateParticipant(room, userId);
 
         List<ChatMessage> messages = chatMessageRepository.findMessagesBefore(room.getId(), cursorId, limit);
         return mapMessageWithDetails(messages, room.getId(), room.getRoomUuid());
@@ -84,9 +86,10 @@ public class ChatMessageService {
                 .collect(Collectors.toList());
     }
     @Transactional(readOnly = true)
-    public List<ChatMessageResponseDTO> getMessagesByRoom(String roomUuid) {
+    public List<ChatMessageResponseDTO> getMessagesByRoom(String roomUuid, String userId) {
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
-                .orElseThrow(() -> new RuntimeException("해당 채팅방을 찾을 수 없습니다."));
+                .orElseThrow(() -> new ChatRoomNotFoundException("해당 채팅방을 찾을 수 없습니다."));
+        validateParticipant(room, userId);
 
         Long roomId = room.getId();
 
@@ -94,6 +97,13 @@ public class ChatMessageService {
         List<ChatMessage> messages = chatMessageRepository.findMessageWithPaging(roomId, 50, 0);
 
         return mapMessageWithDetails(messages, roomId, roomUuid);
+    }
+
+    // 채팅방 참여자만 메시지·첨부파일(Presigned GET URL) 조회 가능
+    private void validateParticipant(ChatRoom room, String userId) {
+        if (userId == null || !chatRoomUserRepository.existsByRoom_IdAndUser_Id(room.getId(), userId)) {
+            throw new ChatRoomAccessException("채팅방 참여자만 메시지를 조회할 수 있습니다.");
+        }
     }
 
     // 안읽음 카운트 Map 생성 헬퍼

@@ -11,6 +11,7 @@ import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -42,7 +43,10 @@ public class ChatMessageController {
             @AuthenticationPrincipal TokenUserInfo userInfo
     ) {
 
-        List<ChatMessageResponseDTO> messages = chatMessageService.getMessagesByRoom(roomUuid);
+        if (userInfo == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        List<ChatMessageResponseDTO> messages = chatMessageService.getMessagesByRoom(roomUuid, userInfo.getUserId());
         return ResponseEntity.ok(messages);
 
     }
@@ -68,7 +72,10 @@ public class ChatMessageController {
             @AuthenticationPrincipal TokenUserInfo userInfo
     ) {
 
-        List<ChatMessageResponseDTO> messages = chatMessageService.getMessagesCursor(roomUuid, cursorId, size);
+        if (userInfo == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
+        List<ChatMessageResponseDTO> messages = chatMessageService.getMessagesCursor(roomUuid, userInfo.getUserId(), cursorId, size);
         return ResponseEntity.ok(messages);
     }
 

@@ -48,6 +48,11 @@ public interface ChatRoomUserRepository extends JpaRepository<ChatRoomUser, Long
 
     long countByRoom(ChatRoom room);
 
+    // 채팅방 참여자 여부 확인 (권한 검증용)
+    boolean existsByRoom_IdAndUser_Id(Long roomId, String userId);
+
+    boolean existsByRoom_RoomUuidAndUser_Id(String roomUuid, String userId);
+
     @Query(value = "SELECT COUNT(cu.id) " +
             "FROM chat_room_user cu " +
             "WHERE cu.room_id = :roomId " +

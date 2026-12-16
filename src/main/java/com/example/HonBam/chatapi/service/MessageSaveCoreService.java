@@ -6,6 +6,8 @@ import com.example.HonBam.chatapi.entity.ChatMessage;
 import com.example.HonBam.chatapi.entity.ChatRoom;
 import com.example.HonBam.chatapi.repository.ChatMediaRepository;
 import com.example.HonBam.chatapi.repository.ChatMessageRepository;
+import com.example.HonBam.chatapi.repository.ChatRoomUserRepository;
+import com.example.HonBam.exception.ChatRoomAccessException;
 import com.example.HonBam.upload.entity.Media;
 import com.example.HonBam.upload.entity.MediaPurpose;
 import com.example.HonBam.upload.repository.MediaRepository;
@@ -26,6 +28,7 @@ public class MessageSaveCoreService {
     private final ChatRoomService chatRoomService;
     private final ChatMessageRepository chatMessageRepository;
     private final ChatMediaRepository chatMediaRepository;
+    private final ChatRoomUserRepository chatRoomUserRepository;
     private final MediaRepository mediaRepository;
 
     private final UploadService uploadService;
@@ -34,6 +37,11 @@ public class MessageSaveCoreService {
     public ChatMessage saveCore(ChatMessageRequest request, String senderId, String senderName) {
 
         ChatRoom room = chatRoomService.findByRoomUuid(request.getRoomUuid());
+
+        // 채팅방 참여자만 메시지 전송 가능
+        if (!chatRoomUserRepository.existsByRoom_IdAndUser_Id(room.getId(), senderId)) {
+            throw new ChatRoomAccessException("채팅방 참여자만 메시지를 보낼 수 있습니다.");
+        }
 
         ChatMessage message = ChatMessage.builder()
                 .room(room)
