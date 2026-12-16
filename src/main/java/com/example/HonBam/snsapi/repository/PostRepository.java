@@ -4,12 +4,15 @@ import com.example.HonBam.snsapi.entity.Post;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import javax.persistence.LockModeType;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface PostRepository extends JpaRepository<Post, Long> {
     Page<Post> findByAuthorIdInOrderByIdDesc(Iterable<String> followingIds, Pageable pageable);
@@ -33,12 +36,13 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     List<Post> findByAuthorIdOrderByCreatedAtDesc(String authorId, Pageable pageable);
 
 
-    @Query("SELECT p " +
+    // 팔로잉 피드 : 페이징은 ID 조회에서만 수행 (2단계 조회 1단계)
+    @Query("SELECT p.id " +
            "FROM Post p " +
            "WHERE p.authorId IN (" +
            "SELECT f.id.followingId  FROM Follow f WHERE f.id.followerId  = :userId) " +
            "ORDER BY p.createdAt DESC")
-    List<Post> findFeedPosts(String userId, Pageable pageable);
+    List<Long> findFeedPostIds(@Param("userId") String userId, Pageable pageable);
 
     // commentCount
     @Modifying
@@ -49,6 +53,12 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @Query("UPDATE Post p SET p.commentCount = p.commentCount - 1 WHERE p.id = :postId AND p.commentCount > 0")
     int decreaseCommentCount(@Param("postId") Long postId);
 
+
+    // 게시글 행 비관적 락 (SELECT ... FOR UPDATE, DB별 문법은 Hibernate Dialect가 생성)
+    // 같은 게시글의 좋아요 등록/취소를 직렬화하여 중복 확인 → 저장 사이의 경쟁 조건 차단
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT p FROM Post p WHERE p.id = :postId")
+    Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
 
     // 좋아요 수정
     @Modifying

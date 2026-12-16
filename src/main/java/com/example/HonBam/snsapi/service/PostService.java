@@ -102,8 +102,26 @@ public class PostService {
 
     @Transactional(readOnly = true)
     public List<PostResponseDTO> getFeedPosts(String userId, int page, int size) {
-        List<Post> posts = postRepository.findFeedPosts(userId, PageRequest.of(page, size));
-        return convertToDTOList(posts, userId);
+        // 페이징 -> Id 먼저 조회
+        List<Long> postIds = postRepository.findFeedPostIds(userId, PageRequest.of(page, size));
+
+        if (postIds.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        // id 리스트로 Fetch join
+        List<Post> posts = postRepository.findAllWithMediaByIdIn(postIds);
+
+        // id 리스트 순서대로 재정렬 (두 조회 사이에 삭제된 게시글은 제외)
+        Map<Long, Post> postMap = posts.stream()
+                .collect(Collectors.toMap(Post::getId, p -> p));
+
+        List<Post> sortedPosts = postIds.stream()
+                .map(postMap::get)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+
+        return convertToDTOList(sortedPosts, userId);
     }
 
 

@@ -40,12 +40,21 @@ public class FollowService {
             throw new IllegalArgumentException("자기 자신은 팔로우할 수 없습니다.");
         }
 
+        // 팔로우 요청자 행 락 획득 (같은 사용자의 팔로우 요청 직렬화)
+        // ※ 트랜잭션의 첫 조회여야 함 (MySQL REPEATABLE READ에서 이후 조회가 최신 커밋을 보도록)
+        userRepository.findByIdWithLock(userId)
+                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
+
+        // 락 보유 상태에서 중복 확인 → 동시 요청도 순차 처리되어 기존 팔로우는 무변경
+        // (복합키 PK 제약은 최종 안전장치로 유지)
         FollowId id = new FollowId(userId, targetId);
-        if (!followRepository.existsById(id)) {
-            followRepository.save(new Follow(id, LocalDateTime.now()));
+        if (followRepository.existsById(id)) {
+            return;
         }
 
-        // 비동기 알림 에븐트 발행
+        followRepository.save(new Follow(id, LocalDateTime.now()));
+
+        // 비동기 알림 이벤트 발행 (신규 팔로우일 때만)
         eventPublisher.publishEvent(new FollowerCreatedEvent(userId, targetId));
 
     }
@@ -53,9 +62,7 @@ public class FollowService {
 
     // 팔로우 취소
     public void unFollow(String userId, String targetId) {
-        FollowId id = new FollowId(userId, targetId);
-        if (!followRepository.existsById(id)) return;
-        followRepository.deleteById(id);
+        followRepository.deleteByIdCustom(new FollowId(userId, targetId));
     }
 
     // 팔로우 여부 확인
