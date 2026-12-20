@@ -73,10 +73,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     Integer findLikeCount(@Param("postId") Long postId);
 
     // 좋아요 순으로 정렬 후 post Id만 가져오기
-    @Query("SELECT DISTINCT p.id " +
+    @Query("SELECT p.id " +
            "FROM Post p " +
-           "JOIN p.postMedias pm " +
            "WHERE p.createdAt BETWEEN :start AND :end " +
+           "AND EXISTS (SELECT pm.id FROM PostMedia pm WHERE pm.post = p) " +
            "ORDER BY p.likeCount DESC, p.createdAt DESC")
     Page<Long> findTodayShotIds(
             @Param("start") LocalDateTime start,
