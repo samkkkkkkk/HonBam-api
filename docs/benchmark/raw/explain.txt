@@ -1,0 +1,106 @@
+# EXPLAIN ANALYZE
+
+## [F0_before] 팔로잉 피드 ID 조회
+-> Limit: 20 row(s)  (cost=45908 rows=20) (actual time=35.7..35.9 rows=20 loops=1)
+    -> Nested loop inner join  (cost=45908 rows=98456) (actual time=35.7..35.9 rows=20 loops=1)
+        -> Sort: p.created_at DESC  (cost=11448 rows=98456) (actual time=35.7..35.7 rows=197 loops=1)
+            -> Table scan on p  (cost=11448 rows=98456) (actual time=0.158..22 rows=100000 loops=1)
+        -> Single-row covering index lookup on f using PRIMARY (follower_id='bench-author-1000', following_id=p.author_id)  (cost=0.25 rows=1) (actual time=0.00114..0.00114 rows=0.102 loops=197)
+
+
+## [F0_before] 탐색(최신순) ID 조회
+-> Limit: 20 row(s)  (cost=10938 rows=20) (actual time=27.4..27.4 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (cost=10938 rows=98456) (actual time=27.4..27.4 rows=20 loops=1)
+        -> Table scan on p  (cost=10938 rows=98456) (actual time=0.0905..19.8 rows=100000 loops=1)
+
+
+## [F0_before] 탐색(인기순) ID 조회
+-> Limit: 20 row(s)  (cost=10938 rows=20) (actual time=24.2..24.2 rows=20 loops=1)
+    -> Sort: p.like_count DESC, limit input to 20 row(s) per chunk  (cost=10938 rows=98456) (actual time=24.2..24.2 rows=20 loops=1)
+        -> Table scan on p  (cost=10938 rows=98456) (actual time=0.0824..19.3 rows=100000 loops=1)
+
+
+## [F0_before] 내 게시물 ID 조회
+-> Limit: 20 row(s)  (cost=10938 rows=20) (actual time=28.6..28.6 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (cost=10938 rows=98456) (actual time=28.6..28.6 rows=20 loops=1)
+        -> Filter: (p.author_id = 'bench-author-1000')  (cost=10938 rows=98456) (actual time=0.325..28.5 rows=100 loops=1)
+            -> Table scan on p  (cost=10938 rows=98456) (actual time=0.0953..21 rows=100000 loops=1)
+
+
+## [F1_current] 팔로잉 피드 ID 조회
+-> Limit: 20 row(s)  (cost=45814 rows=20) (actual time=35.7..36 rows=20 loops=1)
+    -> Nested loop inner join  (cost=45814 rows=98456) (actual time=35.7..35.9 rows=20 loops=1)
+        -> Sort: p.created_at DESC  (cost=11354 rows=98456) (actual time=35.7..35.7 rows=197 loops=1)
+            -> Table scan on p  (cost=11354 rows=98456) (actual time=0.156..21.1 rows=100000 loops=1)
+        -> Single-row covering index lookup on f using PRIMARY (follower_id='bench-author-1000', following_id=p.author_id)  (cost=0.25 rows=1) (actual time=0.00137..0.00138 rows=0.102 loops=197)
+
+
+## [F1_current] 탐색(최신순) ID 조회
+-> Limit: 20 row(s)  (cost=11096 rows=20) (actual time=31.2..31.2 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (cost=11096 rows=98456) (actual time=31.2..31.2 rows=20 loops=1)
+        -> Table scan on p  (cost=11096 rows=98456) (actual time=0.101..23.3 rows=100000 loops=1)
+
+
+## [F1_current] 탐색(인기순) ID 조회
+-> Limit: 20 row(s)  (cost=11096 rows=20) (actual time=23.4..23.4 rows=20 loops=1)
+    -> Sort: p.like_count DESC, limit input to 20 row(s) per chunk  (cost=11096 rows=98456) (actual time=23.4..23.4 rows=20 loops=1)
+        -> Table scan on p  (cost=11096 rows=98456) (actual time=0.102..18.4 rows=100000 loops=1)
+
+
+## [F1_current] 내 게시물 ID 조회
+-> Limit: 20 row(s)  (cost=11096 rows=20) (actual time=25.7..25.7 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (cost=11096 rows=98456) (actual time=25.7..25.7 rows=20 loops=1)
+        -> Filter: (p.author_id = 'bench-author-1000')  (cost=11096 rows=98456) (actual time=0.307..25.7 rows=100 loops=1)
+            -> Table scan on p  (cost=11096 rows=98456) (actual time=0.107..18.1 rows=100000 loops=1)
+
+
+## [F3_profile_fetch] 팔로잉 피드 ID 조회
+-> Limit: 20 row(s)  (cost=45801 rows=20) (actual time=33.9..34.1 rows=20 loops=1)
+    -> Nested loop inner join  (cost=45801 rows=98456) (actual time=33.9..34.1 rows=20 loops=1)
+        -> Sort: p.created_at DESC  (cost=11341 rows=98456) (actual time=33.8..33.8 rows=197 loops=1)
+            -> Table scan on p  (cost=11341 rows=98456) (actual time=0.395..20.3 rows=100000 loops=1)
+        -> Single-row covering index lookup on f using PRIMARY (follower_id='bench-author-1000', following_id=p.author_id)  (cost=0.25 rows=1) (actual time=0.00128..0.00128 rows=0.102 loops=197)
+
+
+## [F3_profile_fetch] 탐색(최신순) ID 조회
+-> Limit: 20 row(s)  (cost=11112 rows=20) (actual time=24.8..24.8 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (cost=11112 rows=98456) (actual time=24.8..24.8 rows=20 loops=1)
+        -> Table scan on p  (cost=11112 rows=98456) (actual time=0.126..17.3 rows=100000 loops=1)
+
+
+## [F3_profile_fetch] 탐색(인기순) ID 조회
+-> Limit: 20 row(s)  (cost=11111 rows=20) (actual time=21.1..21.1 rows=20 loops=1)
+    -> Sort: p.like_count DESC, limit input to 20 row(s) per chunk  (cost=11111 rows=98456) (actual time=21.1..21.1 rows=20 loops=1)
+        -> Table scan on p  (cost=11111 rows=98456) (actual time=0.11..16.3 rows=100000 loops=1)
+
+
+## [F3_profile_fetch] 내 게시물 ID 조회
+-> Limit: 20 row(s)  (cost=11111 rows=20) (actual time=28.5..28.5 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (cost=11111 rows=98456) (actual time=28.5..28.5 rows=20 loops=1)
+        -> Filter: (p.author_id = 'bench-author-1000')  (cost=11111 rows=98456) (actual time=0.325..28.5 rows=100 loops=1)
+            -> Table scan on p  (cost=11111 rows=98456) (actual time=0.113..21 rows=100000 loops=1)
+
+
+## [F4_index] 팔로잉 피드 ID 조회
+-> Limit: 20 row(s)  (actual time=7.18..7.18 rows=20 loops=1)
+    -> Sort: p.created_at DESC, limit input to 20 row(s) per chunk  (actual time=7.18..7.18 rows=20 loops=1)
+        -> Stream results  (cost=1228 rows=9673) (actual time=0.0282..6.52 rows=10000 loops=1)
+            -> Nested loop inner join  (cost=1228 rows=9673) (actual time=0.0258..5.6 rows=10000 loops=1)
+                -> Covering index lookup on f using PRIMARY (follower_id='bench-author-1000')  (cost=11.9 rows=100) (actual time=0.00808..0.0386 rows=100 loops=1)
+                -> Covering index lookup on p using idx_sns_post_author_created (author_id=f.following_id)  (cost=2.59 rows=96.7) (actual time=0.0333..0.051 rows=100 loops=100)
+
+
+## [F4_index] 탐색(최신순) ID 조회
+-> Limit: 20 row(s)  (cost=0.319 rows=20) (actual time=0.026..0.028 rows=20 loops=1)
+    -> Covering index scan on p using idx_sns_post_created (reverse)  (cost=0.319 rows=20) (actual time=0.0255..0.0265 rows=20 loops=1)
+
+
+## [F4_index] 탐색(인기순) ID 조회
+-> Limit: 20 row(s)  (cost=0.319 rows=20) (actual time=0.0226..0.0247 rows=20 loops=1)
+    -> Covering index scan on p using idx_sns_post_like_count (reverse)  (cost=0.319 rows=20) (actual time=0.0221..0.0234 rows=20 loops=1)
+
+
+## [F4_index] 내 게시물 ID 조회
+-> Limit: 20 row(s)  (cost=11.9 rows=20) (actual time=0.0106..0.0143 rows=20 loops=1)
+    -> Covering index lookup on p using idx_sns_post_author_created (author_id='bench-author-1000') (reverse)  (cost=11.9 rows=100) (actual time=0.0103..0.0131 rows=20 loops=1)
+
