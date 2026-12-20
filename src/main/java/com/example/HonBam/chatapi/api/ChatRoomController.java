@@ -62,7 +62,7 @@ public class ChatRoomController {
     }
 
     // 초대 방식
-    @PostMapping("/{roomUuId}/invite")
+    @PostMapping("/{roomUuid}/invite")
     public ResponseEntity<?> inviteUser(
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable String roomUuid,
