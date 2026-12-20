@@ -21,7 +21,7 @@ public class AsyncConfig {
 
         // 큐 크기를 제한하지 않아 작업이 거부되지 않게 한다.
         // 거부된 작업을 요청 스레드가 실행하면(CallerRunsPolicy) 이미 커밋된 트랜잭션에 참여해 후처리가 실패하고,
-        // REQUIRES_NEW로 바꾸면 커넥션을 쥔 채 하나를 더 요구해 커넥션 풀이 고갈될 수 있다. (docs/benchmark 참고)
+        // REQUIRES_NEW로 바꾸면 커넥션을 쥔 채 하나를 더 요구해 커넥션 풀이 고갈될 수 있다.
         executor.setQueueCapacity(Integer.MAX_VALUE);
 
         // 스레드 이름 접두사

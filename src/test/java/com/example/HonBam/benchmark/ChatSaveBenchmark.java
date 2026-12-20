@@ -38,7 +38,7 @@ import static com.example.HonBam.benchmark.BenchmarkSupport.percentile;
  * 채팅 메시지 저장 경로의 성공률 · 응답 시간 · 쿼리 수 측정.
  *
  * <p>과거 커밋에도 그대로 복사해 실행할 수 있도록, 모든 버전에 공통으로 있는 API만 사용한다.
- * 실행 방법과 결과는 docs/benchmark/README.md 참고.
+ * 실행 방법은 README.md의 테스트 항목 참고.
  */
 @EnabledIfEnvironmentVariable(named = "BENCHMARK", matches = "true")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
