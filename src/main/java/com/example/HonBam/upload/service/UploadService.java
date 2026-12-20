@@ -8,6 +8,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.Assert;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
@@ -22,53 +25,65 @@ public class UploadService {
 
     private final MediaRepository mediaRepository;
     private final S3Client s3Client;
+    private final TransactionTemplate transactionTemplate;
 
     @Value("${aws.s3.bucket}")
     private String bucket;
 
-    @Transactional
-    public Media completeOne(String uploaderId, UploadCompleteRequest req) {
-        return createMedia(uploaderId, req.getFileKey(), req.getPurpose());
-    }
-
-    @Transactional
+    /** 모든 파일을 S3에서 먼저 확인한 뒤, 저장만 하나의 트랜잭션으로 처리한다. */
     public List<Media> completeUpload(String uploaderId, List<UploadCompleteRequest> req) {
-        return req.stream()
-                .map(r -> createMedia(uploaderId, r.getFileKey(), r.getPurpose()))
+        List<VerifiedUpload> uploads = req.stream()
+                .map(r -> verify(r.getFileKey(), r.getPurpose()))
                 .collect(Collectors.toList());
+
+        return transactionTemplate.execute(status -> uploads.stream()
+                .map(upload -> register(uploaderId, upload))
+                .collect(Collectors.toList()));
     }
 
-    @Transactional
-    public Media createMedia(String uploaderId, String fileKey, MediaPurpose purpose) {
+    /**
+     * 파일이 S3에 실제로 있는지와 용도별 형식을 확인한다.
+     * S3 응답을 기다리는 동안 DB 커넥션을 점유하지 않도록 트랜잭션 밖에서 호출해야 하며, 안에서 호출하면 예외가 발생한다.
+     *
+     * <p>호출하는 메서드에도 {@code @Transactional(propagation = NEVER 또는 NOT_SUPPORTED)}를 붙이지 않는다.
+     * 트랜잭션은 열리지 않지만 동기화 범위가 생겨, 앞서 실행한 조회의 커넥션이 메서드가 끝날 때까지 반환되지 않는다.
+     */
+    public VerifiedUpload verify(String fileKey, MediaPurpose purpose) {
+        Assert.state(!TransactionSynchronizationManager.isActualTransactionActive(),
+                "S3 확인은 트랜잭션 밖에서 호출해야 합니다.");
 
-        // 1. 중복 체크
+        // 이미 등록된 파일이면 S3를 다시 조회하지 않는다 (채팅 재전송 등을 고려)
         if (mediaRepository.existsByFileKey(fileKey)) {
-            // 이미 저장된 경우 해당 미디어를 반환 (채팅 재전송 등을 고려)
-            return mediaRepository.findByFileKey(fileKey)
-                    .orElseThrow(() -> new IllegalStateException("파일 데이터 불일치"));
+            return new VerifiedUpload(fileKey, purpose, null, 0, true);
         }
 
-        // 2. S3 실제 존재 여부 및 메타데이터 확인 (기존 로직 재사용!)
         HeadObjectResponse head = s3Client.headObject(
                 HeadObjectRequest.builder()
                         .bucket(bucket)
                         .key(fileKey)
                         .build()
         );
-
-        // 3. 정책 검증 (기존 로직 재사용!)
         validatePolicy(purpose, head.contentType());
 
-        // 4. Media 엔티티 생성 및 저장
-        Media media = Media.builder()
-                .uploaderId(uploaderId)
-                .mediaPurpose(purpose)
-                .fileKey(fileKey)
-                .contentType(head.contentType())
-                .fileSize(head.contentLength())
-                .build();
+        return new VerifiedUpload(fileKey, purpose, head.contentType(), head.contentLength(), false);
+    }
 
-        return mediaRepository.save(media);
+    /** 확인을 마친 파일을 저장한다. 이미 등록된 파일이면 저장된 Media를 반환한다. */
+    @Transactional
+    public Media register(String uploaderId, VerifiedUpload upload) {
+        return mediaRepository.findByFileKey(upload.getFileKey())
+                .orElseGet(() -> {
+                    if (upload.isAlreadyRegistered()) {
+                        throw new IllegalStateException("파일 데이터 불일치");
+                    }
+                    return mediaRepository.save(Media.builder()
+                            .uploaderId(uploaderId)
+                            .mediaPurpose(upload.getPurpose())
+                            .fileKey(upload.getFileKey())
+                            .contentType(upload.getContentType())
+                            .fileSize(upload.getFileSize())
+                            .build());
+                });
     }
 
     private void validatePolicy(MediaPurpose purpose, String contentType) {

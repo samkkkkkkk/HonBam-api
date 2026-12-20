@@ -3,11 +3,11 @@ package com.example.HonBam.userapi.service;
 import com.example.HonBam.auth.TokenProvider;
 import com.example.HonBam.exception.DuplicateEmailException;
 import com.example.HonBam.exception.UserNotFoundException;
-import com.example.HonBam.upload.dto.UploadCompleteRequest;
 import com.example.HonBam.upload.entity.Media;
 import com.example.HonBam.upload.entity.MediaPurpose;
 import com.example.HonBam.upload.service.PresignedUrlService;
 import com.example.HonBam.upload.service.UploadService;
+import com.example.HonBam.upload.service.VerifiedUpload;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
 import com.example.HonBam.auth.dto.response.LoginResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
@@ -22,11 +22,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 @Slf4j
 @RequiredArgsConstructor
-@Transactional
 public class UserService {
 
     private final UserRepository userRepository;
@@ -35,8 +35,11 @@ public class UserService {
     private final UploadService uploadService;
     private final UserProfileMediaRepository userProfileMediaRepository;
     private final PresignedUrlService presignedUrlService;
+    private final TransactionTemplate transactionTemplate;
 
     // 회원 가입 처리
+    // S3 응답을 기다리는 동안 DB 커넥션을 점유하지 않도록, 프로필 이미지를 먼저 확인하고 저장만 트랜잭션으로 묶는다
+    // (이 메서드에는 @Transactional을 붙이지 않는다. UploadService.verify 참고)
     public UserSignUpResponseDTO create(
             final UserRequestSignUpDTO dto
     ) {
@@ -50,27 +53,34 @@ public class UserService {
         String encoded = passwordEncoder.encode(dto.getPassword());
         dto.setPassword(encoded);
 
-        User saved = userRepository.save(dto.toEntity());
+        boolean hasProfileImage = dto.getProfileImageKey() != null && !dto.getProfileImageKey().isBlank();
+        VerifiedUpload profileImage = hasProfileImage ? verifyProfileImage(dto.getProfileImageKey()) : null;
 
-        // 프로필 이미지 처리
-        if (dto.getProfileImageKey() != null && !dto.getProfileImageKey().isBlank()) {
-            linkProfileImage(saved, dto.getProfileImageKey());
-        }
+        User saved = transactionTemplate.execute(status -> {
+            User user = userRepository.save(dto.toEntity());
+            if (profileImage != null) {
+                linkProfileImage(user, profileImage);
+            }
+            return user;
+        });
         log.info("회원 가입 정상 수행됨! - saved user - {}", saved);
 
         return new UserSignUpResponseDTO(saved);
     }
 
-    private void linkProfileImage(User user, String fileKey) {
+    private VerifiedUpload verifyProfileImage(String fileKey) {
         try {
-            // 서버에서 S3로 요청 보내기
-            UploadCompleteRequest uploadRequest = UploadCompleteRequest.builder()
-                    .fileKey(fileKey)
-                    .purpose(MediaPurpose.PROFILE) // 목적은 PROFILE로 고정
-                    .build();
+            return uploadService.verify(fileKey, MediaPurpose.PROFILE); // 목적은 PROFILE로 고정
+        } catch (Exception e) {
+            log.warn("프로필 이미지 확인 실패: {}", e.getMessage());
+            throw new RuntimeException("프로필 설정 중 오류 발생");
+        }
+    }
 
+    private void linkProfileImage(User user, VerifiedUpload profileImage) {
+        try {
             // media 생성, DB에 저장
-            Media savedMedia = uploadService.completeOne(user.getId(), uploadRequest);
+            Media savedMedia = uploadService.register(user.getId(), profileImage);
 
             // UserProfileMedia 연결 및 저장
             UserProfileMedia userProfileMedia = UserProfileMedia.builder()
@@ -82,10 +92,11 @@ public class UserService {
 
         } catch (Exception e) {
             log.warn("프로필 이미지 연결 실패: {}", e.getMessage());
-             throw new RuntimeException("프로필 설정 중 오류 발생");
+            throw new RuntimeException("프로필 설정 중 오류 발생");
         }
     }
 
+    @Transactional
     public boolean isDuplicate(String target, String value) {
         if (target.equals("userId")) {
             return userRepository.existsByNickname(value);
@@ -96,6 +107,7 @@ public class UserService {
     }
 
 
+    @Transactional
     public LoginResponseDTO promoteToPayPremium(String userId) {
         User foundUser = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
@@ -106,12 +118,14 @@ public class UserService {
     }
 
 
+    @Transactional
     public void delete(String userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("해당 사용자를 찾을 수 없습니다."));
         userRepository.delete(user);
     }
 
+    @Transactional
     public UserInfoResponseDTO getUserInfo(String userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
@@ -119,6 +133,7 @@ public class UserService {
     }
 
 
+    @Transactional
     public String getProfileUrl(String userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("유저를 찾을 수 없습니다."));
