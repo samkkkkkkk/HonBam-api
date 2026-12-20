@@ -91,6 +91,17 @@ public class PresignedUrlService {
     }
 
 
+    /**
+     * 프로필 이미지 조회 URL을 반환한다.
+     * 소셜 로그인 프로필은 fileKey에 외부 URL 전체가 저장되므로 S3 서명 없이 그대로 사용한다.
+     */
+    public String resolveProfileImageUrl(String fileKey) {
+        if (fileKey.startsWith("http://") || fileKey.startsWith("https://")) {
+            return fileKey;
+        }
+        return generatePresignedGetUrl(fileKey);
+    }
+
     public UploadResponseDTO generateProfileUploadUrl(JoinUploadRequest request) {
         if (!request.getContentType().startsWith("image/")) {
             throw new IllegalArgumentException("프로필은 이미지 파일만 허용됩니다.");

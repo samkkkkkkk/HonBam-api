@@ -110,7 +110,7 @@ public class FollowService {
 
     private String resolveAuthorProfileUrl(User author) {
         return userProfileMediaRepository.findByUser(author)
-                .map(u -> presignedUrlService.generatePresignedGetUrl(u.getMedia().getFileKey()))
+                .map(u -> presignedUrlService.resolveProfileImageUrl(u.getMedia().getFileKey()))
                 .orElse(null);
     }
 }
