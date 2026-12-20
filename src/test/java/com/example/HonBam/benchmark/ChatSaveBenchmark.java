@@ -17,10 +17,8 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.TestPropertySource;
 
-import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +30,8 @@ import java.util.concurrent.Executors;
 import static com.example.HonBam.benchmark.BenchmarkSupport.LABEL;
 import static com.example.HonBam.benchmark.BenchmarkSupport.RUNS;
 import static com.example.HonBam.benchmark.BenchmarkSupport.append;
+import static com.example.HonBam.benchmark.BenchmarkSupport.awaitAsyncWork;
+import static com.example.HonBam.benchmark.BenchmarkSupport.classify;
 import static com.example.HonBam.benchmark.BenchmarkSupport.percentile;
 
 /**
@@ -47,7 +47,8 @@ import static com.example.HonBam.benchmark.BenchmarkSupport.percentile;
 public class ChatSaveBenchmark extends TestContainerConfig {
 
     private static final int THREADS = 20;
-    private static final int[] PARTICIPANTS = {2, 10, 50};
+    private static final int[] PARTICIPANTS = Arrays.stream(
+            System.getenv().getOrDefault("BENCH_PARTICIPANTS", "2,10,50").split(",")).mapToInt(Integer::parseInt).toArray();
 
     @Autowired
     ChatMessageService chatMessageService;
@@ -91,12 +92,12 @@ public class ChatSaveBenchmark extends TestContainerConfig {
             List<User> users = fixture.createUsers(participants);
             ChatRoom room = fixture.createRoom(users);
             save(room, users.get(0));
-            awaitAsyncWork();
+            awaitAsyncWork(context);
 
             QueryCounter.reset();
             save(room, users.get(0));
             long requestPath = QueryCounter.currentThread();
-            awaitAsyncWork();
+            awaitAsyncWork(context);
             append("queries.csv", "label,participants,request_path,total",
                     String.format("%s,%d,%d,%d", LABEL, participants, requestPath, QueryCounter.total()));
         }
@@ -144,7 +145,7 @@ public class ChatSaveBenchmark extends TestContainerConfig {
         start.countDown();
         done.await();
         long requestNanos = System.nanoTime() - begin;
-        awaitAsyncWork();
+        awaitAsyncWork(context);
         long totalNanos = System.nanoTime() - begin;
         pool.shutdown();
 
@@ -176,42 +177,6 @@ public class ChatSaveBenchmark extends TestContainerConfig {
                 .messageType(MessageType.TEXT)
                 .content("benchmark")
                 .build(), sender.getId(), sender.getUserName());
-    }
-
-    /**
-     * 모든 비동기 작업이 끝날 때까지 기다린다.
-     * 알림 리스너(@Async에 풀 이름 없음)는 스레드 풀이 아니라 SimpleAsyncTaskExecutor의 새 스레드에서 실행되므로 따로 확인한다.
-     */
-    private void awaitAsyncWork() throws InterruptedException {
-        int idleChecks = 0;
-        while (idleChecks < 5) {
-            boolean idle = context.getBeansOfType(ThreadPoolTaskExecutor.class).values().stream()
-                    .allMatch(e -> e.getActiveCount() == 0 && e.getThreadPoolExecutor().getQueue().isEmpty())
-                    && !hasUnpooledAsyncThread();
-            idleChecks = idle ? idleChecks + 1 : 0;
-            Thread.sleep(1);
-        }
-    }
-
-    private static boolean hasUnpooledAsyncThread() {
-        Thread[] threads = new Thread[Thread.activeCount() * 2 + 16];
-        int count = Thread.enumerate(threads);
-        for (int i = 0; i < count; i++) {
-            if (threads[i].getName().startsWith("SimpleAsyncTaskExecutor-")) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String classify(Throwable t) {
-        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
-            if (cause instanceof SQLException) {
-                int code = ((SQLException) cause).getErrorCode();
-                return code == 1213 ? "deadlock" : code == 1205 ? "lock_wait_timeout" : "sql_" + code;
-            }
-        }
-        return t.getClass().getSimpleName();
     }
 
     private static void write(String scenario, int run, int participants, int threads, int requests, Result r) {

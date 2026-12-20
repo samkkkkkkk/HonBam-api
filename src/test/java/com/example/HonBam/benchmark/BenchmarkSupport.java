@@ -1,6 +1,8 @@
 package com.example.HonBam.benchmark;
 
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -8,12 +10,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.ArrayList;
 import java.util.function.Supplier;
 
 /** 벤치마크 공통 기능: 조회 반복 측정, CSV 기록, 대량 데이터 생성용 순번 테이블. */
@@ -72,6 +78,78 @@ final class BenchmarkSupport {
         } finally {
             pool.shutdown();
         }
+    }
+
+    /**
+     * 모든 비동기 작업이 끝날 때까지 기다린다.
+     * 알림 리스너(@Async에 풀 이름 없음)는 스레드 풀이 아니라 SimpleAsyncTaskExecutor의 새 스레드에서 실행되므로 따로 확인한다.
+     */
+    static void awaitAsyncWork(ApplicationContext context) throws InterruptedException {
+        int idleChecks = 0;
+        while (idleChecks < 5) {
+            boolean idle = context.getBeansOfType(ThreadPoolTaskExecutor.class).values().stream()
+                    .allMatch(e -> e.getActiveCount() == 0 && e.getThreadPoolExecutor().getQueue().isEmpty())
+                    && !hasUnpooledAsyncThread();
+            idleChecks = idle ? idleChecks + 1 : 0;
+            Thread.sleep(1);
+        }
+    }
+
+    private static boolean hasUnpooledAsyncThread() {
+        Thread[] threads = new Thread[Thread.activeCount() * 2 + 16];
+        int count = Thread.enumerate(threads);
+        for (int i = 0; i < count; i++) {
+            if (threads[i].getName().startsWith("SimpleAsyncTaskExecutor-")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static String classify(Throwable t) {
+        for (Throwable cause = t; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException) {
+                int code = ((SQLException) cause).getErrorCode();
+                return code == 1213 ? "deadlock" : code == 1205 ? "lock_wait_timeout" : "sql_" + code;
+            }
+        }
+        return t.getClass().getSimpleName();
+    }
+
+    /** 같은 작업을 동시에 시작해 호출별 결과를 모은다. 성공은 "success", 실패는 예외 종류로 기록한다. */
+    static Map<String, Integer> race(int concurrency, IntFunctionWithException<?> task) throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(concurrency);
+        CountDownLatch ready = new CountDownLatch(concurrency);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<String>> futures = new ArrayList<>();
+            for (int i = 0; i < concurrency; i++) {
+                int index = i;
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    try {
+                        task.apply(index);
+                        return "success";
+                    } catch (Throwable t) {
+                        return classify(t);
+                    }
+                }));
+            }
+            ready.await();
+            start.countDown();
+            Map<String, Integer> outcomes = new TreeMap<>();
+            for (Future<String> future : futures) {
+                outcomes.merge(future.get(), 1, Integer::sum);
+            }
+            return outcomes;
+        } finally {
+            pool.shutdown();
+        }
+    }
+
+    interface IntFunctionWithException<T> {
+        T apply(int index) throws Exception;
     }
 
     static double percentile(long[] sorted, double p) {
