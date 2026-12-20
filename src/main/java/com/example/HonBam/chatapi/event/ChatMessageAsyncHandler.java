@@ -43,82 +43,91 @@ public class ChatMessageAsyncHandler {
     public void onChatMessageSaved(ChatMessageSavedEvent event) {
 
         try {
-            Long messageId = event.getMessageId();
-            Long roomId = event.getRoomId();
-            String roomUuid = event.getRoomUuid();
-            String senderId = event.getSenderId();
-
             // 메시지 조회
-            ChatMessage message = chatMessageRepository.findById(messageId)
+            ChatMessage message = chatMessageRepository.findById(event.getMessageId())
                     .orElse(null);
             if (message == null) return;
 
-            // 채팅방 lastMessage 업데이트
-            String preview = makePreview(message);
+            // 브로드캐스트·알림이 실패해도 채팅방 갱신은 이어서 실행한다.
+            try {
+                broadcastAndNotify(event, message);
+            } catch (Exception e) {
+                log.error("채팅 브로드캐스트·알림 실패. messageId={}", event.getMessageId(), e);
+            }
 
+            // 채팅방 lastMessage 업데이트
+            // UPDATE가 잡은 chat_room X 락은 커밋까지 유지되어 다음 메시지 INSERT의 FK 검사(S 락)를 막는다.
+            // 락 보유 시간을 줄이기 위해 반드시 마지막에 실행한다.
             chatRoomUpdateService.updateLastMessage(
-                    roomId,
-                    preview,
+                    event.getRoomId(),
+                    makePreview(message),
                     message.getTimestamp(),
                     message.getId()
             );
-
-            // 미디어 파일 조회
-            List<ChatMedia> mediaList = chatMediaRepository.findByMessageIdWithMedia(messageId);
-
-            List<ChatMessageResponseDTO.FileInfoDTO> fileDtos = mediaList.stream()
-                    .map(cm -> ChatMessageResponseDTO.FileInfoDTO.builder()
-                            .mediaId(cm.getMedia().getId())
-                            .fileUrl(presignedUrlService.generatePresignedGetUrl(cm.getMedia().getFileKey()))
-                            .fileName(cm.getMedia().getFileKey())
-                            .contentType(cm.getMedia().getContentType())
-                            .fileSize(cm.getMedia().getFileSize())
-                            .build())
-                    .collect(Collectors.toList());
-            // unreadCount 계산
-            long unreadCount = chatRoomUserRepository.countUnreadUsersForMessage(roomId, messageId, senderId);
-
-            // 참여자 조회
-            List<ChatRoomUser> participants = chatRoomUserRepository.findWithUserByRoomId(roomId);
-
-            // summary 정보 계산
-            Map<String, Long> unreadMap =
-                    chatRoomUserRepository.countUnreadMessagesForEachUser(roomId).stream()
-                            .collect(Collectors.toMap(
-                                    p -> p.getUserId(),
-                                    p -> p.getUnreadCount()
-                            ));
-
-            // 메시지 브로드캐스트
-            ChatMessageResponseDTO responseDTO = ChatMessageResponseDTO.builder()
-                    .id(message.getId())
-                    .roomUuid(roomUuid)
-                    .senderId(message.getSenderId())
-                    .senderName(message.getSenderName())
-                    .messageType(message.getMessageType())
-                    .content(message.getContent())
-                    .timestamp(message.getTimestamp())
-                    .unReadUserCount(unreadCount)
-                    .files(fileDtos)
-                    .build();
-
-            chatEventBroadcaster.sendChatMessage(roomUuid, responseDTO);
-            // summary 브로드캐스트
-            chatEventBroadcaster.broadcastRoomSummaryForParticipants(roomUuid, participants, unreadMap, senderId);
-
-            // 알림 이벤트 발행
-            List<String> targetUserIds = participants.stream()
-                    .map(cru -> cru.getUser().getId())
-                    .filter(uid -> !uid.equals(senderId))
-                    .collect(Collectors.toUnmodifiableList());
-
-            if (!targetUserIds.isEmpty()) {
-                eventPublisher.publishEvent(
-                        ChatMessageCreateEvent.of(message, roomUuid, targetUserIds)
-                );
-            }
         } catch (Exception e) {
             log.error("Async ChatMessageSavedEvent 처리 실패. messageId={}", event.getMessageId(), e);
+        }
+    }
+
+    private void broadcastAndNotify(ChatMessageSavedEvent event, ChatMessage message) {
+        Long messageId = event.getMessageId();
+        Long roomId = event.getRoomId();
+        String roomUuid = event.getRoomUuid();
+        String senderId = event.getSenderId();
+
+        // 미디어 파일 조회
+        List<ChatMedia> mediaList = chatMediaRepository.findByMessageIdWithMedia(messageId);
+
+        List<ChatMessageResponseDTO.FileInfoDTO> fileDtos = mediaList.stream()
+                .map(cm -> ChatMessageResponseDTO.FileInfoDTO.builder()
+                        .mediaId(cm.getMedia().getId())
+                        .fileUrl(presignedUrlService.generatePresignedGetUrl(cm.getMedia().getFileKey()))
+                        .fileName(cm.getMedia().getFileKey())
+                        .contentType(cm.getMedia().getContentType())
+                        .fileSize(cm.getMedia().getFileSize())
+                        .build())
+                .collect(Collectors.toList());
+        // unreadCount 계산
+        long unreadCount = chatRoomUserRepository.countUnreadUsersForMessage(roomId, messageId, senderId);
+
+        // 참여자 조회
+        List<ChatRoomUser> participants = chatRoomUserRepository.findWithUserByRoomId(roomId);
+
+        // summary 정보 계산
+        Map<String, Long> unreadMap =
+                chatRoomUserRepository.countUnreadMessagesForEachUser(roomId).stream()
+                        .collect(Collectors.toMap(
+                                p -> p.getUserId(),
+                                p -> p.getUnreadCount()
+                        ));
+
+        // 메시지 브로드캐스트
+        ChatMessageResponseDTO responseDTO = ChatMessageResponseDTO.builder()
+                .id(message.getId())
+                .roomUuid(roomUuid)
+                .senderId(message.getSenderId())
+                .senderName(message.getSenderName())
+                .messageType(message.getMessageType())
+                .content(message.getContent())
+                .timestamp(message.getTimestamp())
+                .unReadUserCount(unreadCount)
+                .files(fileDtos)
+                .build();
+
+        chatEventBroadcaster.sendChatMessage(roomUuid, responseDTO);
+        // summary 브로드캐스트
+        chatEventBroadcaster.broadcastRoomSummaryForParticipants(roomUuid, participants, unreadMap, senderId);
+
+        // 알림 이벤트 발행
+        List<String> targetUserIds = participants.stream()
+                .map(cru -> cru.getUser().getId())
+                .filter(uid -> !uid.equals(senderId))
+                .collect(Collectors.toUnmodifiableList());
+
+        if (!targetUserIds.isEmpty()) {
+            eventPublisher.publishEvent(
+                    ChatMessageCreateEvent.of(message, roomUuid, targetUserIds)
+            );
         }
     }
 
