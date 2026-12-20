@@ -13,7 +13,14 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 @EqualsAndHashCode(of = "id")
 @Builder
-@Table(name = "refresh_token")
+@Table(
+        name = "refresh_token",
+        indexes = {
+                // 재발급 시 token_hash로 행을 잠근다. 인덱스가 없으면 다른 사용자의 행까지 잠겨 대기와 Deadlock이 생긴다.
+                @Index(name = "idx_refresh_token_hash",
+                        columnList = "token_hash")
+        }
+)
 public class RefreshToken {
     @Id
     @GeneratedValue(generator = "uuid2")
@@ -25,7 +32,7 @@ public class RefreshToken {
     @Column(nullable = false, length = 36)
     private String userId;
 
-    @Column(nullable = false, length = 512)
+    @Column(name = "token_hash", nullable = false, length = 512)
     private String tokenHash;
 
     @Column(nullable = false)
