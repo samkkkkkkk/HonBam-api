@@ -9,24 +9,28 @@ import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomRepository;
 import com.example.HonBam.chatapi.service.ChatMessageService;
 import com.example.HonBam.chatapi.service.ChatRoomService;
+import com.example.HonBam.common.ChatTestFixture;
+import com.example.HonBam.common.TestContainerConfig;
 import com.example.HonBam.upload.service.PresignedUrlService;
+import com.example.HonBam.userapi.entity.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.context.ActiveProfiles;
 
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
 @ActiveProfiles("test")
-public class ChatRoomConcurrencyTest {
+public class ChatRoomConcurrencyTest extends TestContainerConfig {
 
     @Autowired
     ChatMessageService chatMessageService;
@@ -45,19 +49,17 @@ public class ChatRoomConcurrencyTest {
     @Autowired
     ChatRoomService chatRoomService;
 
+    @Autowired
+    ChatTestFixture fixture;
+
     private ChatRoom room;
+    private User sender;
 
     @BeforeEach
     void setUp() {
-        room = ChatRoom.builder()
-                .ownerId("owner1")
-                .customName("test room")
-                .direct(false)
-                .open(false)
-                .allowJoinAll(false)
-                .build();
-
-        chatRoomRepository.save(room);
+        List<User> users = fixture.createUsers(2);
+        sender = users.get(0);
+        room = fixture.createRoom(users);
     }
 
 //    @Test
@@ -137,6 +139,7 @@ public class ChatRoomConcurrencyTest {
         int threadCount = 1000;
         ExecutorService executor = Executors.newFixedThreadPool(20);
         CountDownLatch latch = new CountDownLatch(threadCount);
+        Queue<Throwable> failures = new ConcurrentLinkedQueue<>();
 
         for (int i = 0; i < threadCount; i++) {
             int index = i;
@@ -149,7 +152,9 @@ public class ChatRoomConcurrencyTest {
                             .content("msg-" + index)
                             .build();
 
-                    chatMessageService.saveMessage(req, "userA", "홍길동");
+                    chatMessageService.saveMessage(req, sender.getId(), sender.getUserName());
+                } catch (Throwable t) {
+                    failures.add(t);
                 } finally {
                     latch.countDown();
                 }
@@ -157,7 +162,8 @@ public class ChatRoomConcurrencyTest {
         }
 
         latch.await();
-
+        executor.shutdown();
+        assertThat(failures).isEmpty();
 
         long start = System.currentTimeMillis();
         Long maxMessageId = 0L;

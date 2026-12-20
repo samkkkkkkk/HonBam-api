@@ -2,13 +2,12 @@ package com.example.HonBam;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import com.example.HonBam.common.TestContainerConfig;
 
 import java.security.SecureRandom;
 import java.util.Base64;
 
-@SpringBootTest
-class HonBamApplicationTests {
+class HonBamApplicationTests extends TestContainerConfig {
 
 	@Test
 	void contextLoads() {
