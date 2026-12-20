@@ -230,22 +230,16 @@ public class ChatRoomService {
 
     // 오픈 채팅방 리스트
     public List<OpenChatRoomResponseDTO> findOpenRooms(String keyword) {
+        String searchKeyword = (keyword == null || keyword.isBlank()) ? null : keyword;
 
-        List<ChatRoom> rooms;
-
-        if (keyword != null && !keyword.isBlank()) {
-            rooms = chatRoomRepository.searchOpenRooms(keyword);
-        } else {
-            rooms = chatRoomRepository.findByOpenTrue();
-        }
-        return rooms.stream()
+        return chatRoomRepository.findOpenRooms(searchKeyword).stream()
                 .map(r -> OpenChatRoomResponseDTO.builder()
                         .roomUuid(r.getRoomUuid())
-                        .name(r.getCustomName())
-                        .participantCount(r.getParticipants().size())
+                        .name(r.getName())
+                        .participantCount(r.getParticipantCount().intValue())
                         .lastMessageTime(r.getLastMessageTime())
-                        .open(r.isOpen())
-                        .allowJoinAll(r.isAllowJoinAll())
+                        .open(r.getOpen())
+                        .allowJoinAll(r.getAllowJoinAll())
                         .build())
                 .collect(Collectors.toList());
     }
