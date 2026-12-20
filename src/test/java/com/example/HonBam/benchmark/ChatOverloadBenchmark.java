@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.TestPropertySource;
 
 import java.util.ArrayList;
@@ -30,9 +31,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -65,6 +69,53 @@ public class ChatOverloadBenchmark extends TestContainerConfig {
     JdbcTemplate jdbc;
     @Autowired
     ApplicationContext context;
+
+    /**
+     * 스레드와 큐를 DB를 쓰지 않는 작업으로 모두 채워, 요청 20건의 후처리가 전부 거부되는 상황을 만든다.
+     * 요청 스레드가 커넥션을 쥔 채 추가 커넥션을 요구하면 풀이 작을 때 서로 기다리다 멈춘다.
+     */
+    @Test
+    void fullQueue() throws Exception {
+        List<User> users = fixture.createUsers(PARTICIPANTS);
+        ChatRoom room = fixture.createRoom(users);
+        ThreadPoolExecutor executor = context.getBean("chatTaskExecutor", ThreadPoolTaskExecutor.class).getThreadPoolExecutor();
+        CountDownLatch release = new CountDownLatch(1);
+        int capacity = executor.getMaximumPoolSize() + executor.getQueue().remainingCapacity();
+        for (int i = 0; i < Math.min(capacity, 2_000); i++) {
+            executor.execute(() -> {
+                try {
+                    release.await();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
+
+        // 막힌 작업은 20초 뒤에 풀어, 후처리가 큐에서 기다리는 구조도 끝까지 실행되게 한다
+        Executors.newSingleThreadScheduledExecutor().schedule(release::countDown, 20, TimeUnit.SECONDS);
+        long begin = System.nanoTime();
+        Map<String, Integer> outcomes = BenchmarkSupport.race(THREADS, i -> {
+            chatMessageService.saveMessage(ChatMessageRequest.builder()
+                    .roomUuid(room.getRoomUuid())
+                    .messageType(MessageType.TEXT)
+                    .content("full-queue")
+                    .build(), users.get(0).getId(), users.get(0).getUserName());
+            return null;
+        });
+        double requestMs = (System.nanoTime() - begin) / 1e6;
+        BenchmarkSupport.awaitAsyncWork(context);
+
+        Long maxId = chatMessageRepository.findTopByRoomIdOrderByIdDesc(room.getId()).map(ChatMessage::getId).orElse(null);
+        Long lastId = chatRoomRepository.findById(room.getId()).orElseThrow().getLastMessageId();
+        BenchmarkSupport.append("full-queue.csv",
+                "label,pool,requests,saved,notifications,last_message_matches,request_ms,outcomes",
+                String.format("%s,%s,%d,%d,%d,%s,%.0f,%s", BenchmarkSupport.LABEL,
+                        System.getenv().getOrDefault("BENCH_POOL", "50"), THREADS,
+                        chatMessageRepository.countByRoomId(room.getId()),
+                        jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE receiver_id = ?", Integer.class,
+                                users.get(1).getId()),
+                        maxId != null && maxId.equals(lastId), requestMs, outcomes.toString().replace(',', ';')));
+    }
 
     @Test
     void overload() throws Exception {
