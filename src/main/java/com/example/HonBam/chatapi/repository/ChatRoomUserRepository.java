@@ -37,12 +37,6 @@ public interface ChatRoomUserRepository extends JpaRepository<ChatRoomUser, Long
             "WHERE cru.user.id = :userId")
     List<ChatRoomUser> findUserByUserWithParticipants(@Param("userId") String userId);
 
-    @Query("SELECT cru.room FROM ChatRoomUser cru WHERE cru.user.id IN (:userA, :userB) " +
-            "GROUP BY cru.room.id  " +
-            "HAVING COUNT(DISTINCT cru.user.id) = 2")
-    Optional<ChatRoom> findDirectChatRoom(@Param("userA") String userA, @Param("userB") String userB);
-
-
     @Query("SELECT cru FROM ChatRoomUser cru WHERE cru.room = :room AND cru.user.id = :userId")
     Optional<ChatRoomUser> findByRoomAndUser_Id(@Param("room") ChatRoom room, @Param("userId") String userId);
 

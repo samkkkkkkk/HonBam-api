@@ -246,14 +246,18 @@ public class ChatRoomService {
 
     @Transactional
     public ChatRoomResponse startDirectChat(String requesterId, String targetUserId) {
-        // 1. 기존 방이 있는지 확인
-        Optional<ChatRoom> existingRoom = chatRoomUserRepository.findDirectChatRoom(requesterId, targetUserId);
-        if (existingRoom.isPresent()) {
-            ChatRoom room = existingRoom.get();
+        if (requesterId.equals(targetUserId)) {
+            throw new ChatRoomAccessException("자기 자신과는 채팅할 수 없습니다.");
+        }
+
+        // 1. 기존 1:1 방이 있는지 확인 (두 사용자 행을 잠가, 동시에 시작해도 방이 하나만 생기게 한다)
+        ChatRoom room = checkDirectRoomExistence(requesterId, targetUserId);
+        if (room != null) {
             return ChatRoomResponse.builder()
                     .roomUuid(room.getRoomUuid())
-                    .name(room.getCustomName())
+                    .name(resolveDisplayName(room, requesterId))
                     .ownerId(room.getOwnerId())
+                    .direct(true)
                     .createdAt(room.getCreatedAt())
                     .build();
         }
@@ -262,6 +266,7 @@ public class ChatRoomService {
         ChatRoom newRoom = ChatRoom.builder()
                 .customName("1:1 Chat")
                 .ownerId(requesterId)
+                .direct(true)
                 .build();
         chatRoomRepository.save(newRoom);
 
@@ -276,6 +281,7 @@ public class ChatRoomService {
                 .roomUuid(newRoom.getRoomUuid())
                 .ownerId(newRoom.getOwnerId())
                 .name(newRoom.getCustomName())
+                .direct(true)
                 .createdAt(newRoom.getCreatedAt())
                 .build();
     }
