@@ -1,9 +1,0 @@
-label,pool,run,messages,saved,caller_runs,last_message_lag,notifications,expected_notifications,p50_ms,p95_ms,max_ms,request_ms,request_errors,handler_errors
-S1_current,50,1,3000,3000,103,0,2897,3000,27.3,142.4,380.9,7326,{},{InvalidDataAccessApiUsageException=103}
-S1_current,50,2,3000,3000,0,0,3000,3000,31.0,148.1,420.5,7824,{},{}
-S1_current,10,1,3000,3000,0,0,3000,3000,258.2,325.3,1416.4,28437,{},{}
-S3_requires_new,50,1,3000,3000,53,0,3000,3000,33.4,155.2,749.7,8358,{},{}
-S3_requires_new,50,2,3000,3000,0,0,3000,3000,27.9,147.4,455.8,7726,{},{}
-S3_requires_new,10,1,3000,3000,0,0,3000,3000,303.5,524.6,2013.7,35233,{},{}
-S4_unbounded_queue,50,1,3000,3000,0,0,3000,3000,17.8,35.6,91.9,2902,{},{}
-S4_unbounded_queue,10,1,3000,3000,0,0,3000,3000,42.5,79.2,205.0,6576,{},{}

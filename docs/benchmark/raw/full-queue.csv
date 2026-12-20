@@ -1,7 +1,0 @@
-label,pool,requests,saved,notifications,last_message_matches,request_ms,outcomes
-S1_current,50,20,20,0,false,172,{success=20}
-S3_requires_new,50,20,20,20,true,222,{success=20}
-S1_current,10,20,20,0,false,221,{success=20}
-S3_requires_new,10,20,10,0,false,30042,{sql_0=10; success=10}
-S4_unbounded_queue,50,20,20,20,true,69,{success=20}
-S4_unbounded_queue,10,20,20,20,true,84,{success=20}
