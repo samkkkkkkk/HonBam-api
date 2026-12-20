@@ -66,7 +66,7 @@ public class ChatMessageService {
         }
 
         // 안읽음 카운트 조회
-        Map<Long, Long> unreadMap = getUnreadCountMap(roomId);
+        Map<Long, Long> unreadMap = getUnreadCountMap(roomId, messages);
 
         // 미디어 파일 일괄 조회
         List<ChatMedia> allMedias = chatMediaRepository.findByMessageIn(messages);
@@ -107,8 +107,12 @@ public class ChatMessageService {
     }
 
     // 안읽음 카운트 Map 생성 헬퍼
-    private Map<Long, Long> getUnreadCountMap(Long roomId) {
-        return chatRoomUserRepository.countUnreadUsersForMessages(roomId).stream()
+    private Map<Long, Long> getUnreadCountMap(Long roomId, List<ChatMessage> messages) {
+        List<Long> messageIds = messages.stream()
+                .map(ChatMessage::getId)
+                .collect(Collectors.toList());
+
+        return chatRoomUserRepository.countUnreadUsersForMessages(roomId, messageIds).stream()
                 .collect(Collectors.toMap(
                         UnreadCountProjection::getMessageId,
                         UnreadCountProjection::getUnreadCount
