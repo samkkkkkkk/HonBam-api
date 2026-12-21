@@ -66,6 +66,13 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("INVALID_REFRESH_TOKEN", e.getMessage()));
     }
 
+    @ExceptionHandler(PaymentAccessException.class)
+    public ResponseEntity<ErrorResponse> handlePaymentAccessException(PaymentAccessException ex) {
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse("PAYMENT_ACCESS_DENIED", ex.getMessage()));
+    }
+
     // 기타 RuntimeException 처리 (fallback)
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<String> handleRuntimeException(RuntimeException ex) {

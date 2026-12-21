@@ -3,6 +3,7 @@ package com.example.HonBam.paymentsapi.service;
 import com.example.HonBam.auth.TokenUserInfo;
 import com.example.HonBam.config.TossPaymentsConfig;
 import com.example.HonBam.exception.OrderNotFoundException;
+import com.example.HonBam.exception.PaymentAccessException;
 import com.example.HonBam.exception.SubscriptionNotFoundException;
 import com.example.HonBam.exception.UserNotFoundException;
 import com.example.HonBam.paymentsapi.dto.request.PaymentConfirmReqDTO;
@@ -166,13 +167,18 @@ public class TossService {
         return responseData;
     }
 
-    public TossPaymentResponseDTO cancel(TokenUserInfo userInfo, PaymentConfirmReqDTO reqDTO) throws JsonProcessingException {
-        findUserByToken(userInfo);
+    public TossPaymentResponseDTO cancel(TokenUserInfo userInfo, PaymentConfirmReqDTO reqDTO) {
+        User user = findUserByToken(userInfo);
         PaidInfo paidInfo = paidInfoRepository.findByOrderId(reqDTO.getOrderId()).orElseThrow(
                 () -> new OrderNotFoundException("존재하지 않는 주문id입니다.")
         );
+        if (!paidInfo.isOwnedBy(user.getId())) {
+            throw new PaymentAccessException("본인의 결제만 취소할 수 있습니다.");
+        }
+
         String authorizations = getEncodedKey(tossPaymentsConfig.getTossSecretKey());
-        String paymentKey = reqDTO.getPaymentKey();
+        // 요청으로 받은 결제키를 쓰면 다른 사람의 결제가 취소될 수 있으므로 저장된 값을 쓴다.
+        String paymentKey = paidInfo.getPaymentKey();
         String requestURI = "https://api.tosspayments.com/v1/payments/{paymentKey}/cancel";
         log.info("환불요청 보냄");
 

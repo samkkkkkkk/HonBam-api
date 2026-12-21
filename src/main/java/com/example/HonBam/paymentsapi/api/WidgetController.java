@@ -59,12 +59,7 @@ public class WidgetController {
     public ResponseEntity<?> tossCancel(@AuthenticationPrincipal TokenUserInfo userInfo,
                                         @RequestBody PaymentConfirmReqDTO reqDTO) {
         log.info("/cancel 요청이 들어옴");
-        TossPaymentResponseDTO responseDTO = null;
-        try {
-            responseDTO = tossService.cancel(userInfo, reqDTO);
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
+        TossPaymentResponseDTO responseDTO = tossService.cancel(userInfo, reqDTO);
         return ResponseEntity.ok().body(responseDTO);
     }
 
