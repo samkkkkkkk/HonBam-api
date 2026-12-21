@@ -84,20 +84,4 @@ public class TosspaymentRequestDTO {
                 .build();
     }
 
-
-    public PaidInfo toEntity(User user, Long payId) {
-        return PaidInfo.builder()
-                .paymentKey(this.paymentKey)
-                .orderId(this.orderId)
-                .amount(this.amount)
-                .paymentStatus(this.paymentStatus)
-                .orderName(this.orderName)
-                .customerName(user.getUserName())
-                .method(this.method)
-                .requestedAt(this.requestedAt)
-                .user(user)
-                .build();
-    }
-
-
 }

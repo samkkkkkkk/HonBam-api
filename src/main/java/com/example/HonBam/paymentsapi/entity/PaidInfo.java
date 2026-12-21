@@ -55,4 +55,8 @@ public class PaidInfo {
     @JoinColumn(name = "user_id")
     User user;
 
+    public void changePaymentStatus(String paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+
 }

@@ -45,6 +45,7 @@ public class TossService {
     private final SubManagementRepository subManagementRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionInfoRepository subscriptionInfoRepository;
+    private final WebClient.Builder webClientBuilder;
 
     private User findUserByToken(TokenUserInfo userInfo) {
         if (userInfo == null || userInfo.getUserId() == null) {
@@ -166,7 +167,7 @@ public class TossService {
     }
 
     public TossPaymentResponseDTO cancel(TokenUserInfo userInfo, PaymentConfirmReqDTO reqDTO) throws JsonProcessingException {
-        User user = findUserByToken(userInfo);
+        findUserByToken(userInfo);
         PaidInfo paidInfo = paidInfoRepository.findByOrderId(reqDTO.getOrderId()).orElseThrow(
                 () -> new OrderNotFoundException("존재하지 않는 주문id입니다.")
         );
@@ -183,19 +184,19 @@ public class TossService {
             httpHeaders.add("Authorization", authorizations);
         };
 
-        WebClient webClient = WebClient.create();
+        WebClient webClient = webClientBuilder.build();
         TosspaymentRequestDTO requestDTO = webClient.post()
                 .uri(requestURI, paymentKey)
                 .headers(headers)
-                .bodyValue(params.toString())
+                .bodyValue(params)
                 .retrieve()
                 .bodyToMono(TosspaymentRequestDTO.class)
                 .block();
 
-        PaidInfo save = requestDTO.toEntity(user, paidInfo.getPaidId());
-        PaidInfo saved = paidInfoRepository.save(save);
-        log.info("블락: {}", requestDTO);
-        return new TossPaymentResponseDTO(saved);
+        // 새 행을 추가하지 않고 기존 결제의 상태만 바꾼다. (트랜잭션 커밋 시 변경 감지로 반영)
+        paidInfo.changePaymentStatus(requestDTO.getPaymentStatus());
+        log.info("결제 취소 완료: orderId={}, status={}", paidInfo.getOrderId(), paidInfo.getPaymentStatus());
+        return new TossPaymentResponseDTO(paidInfo);
     }
 
     private static String getEncodedKey(String tossSecretKey) {
