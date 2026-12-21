@@ -90,7 +90,6 @@ public class WebSecurityConfig {
                         // 공용 GET(조회)
                         .antMatchers(HttpMethod.GET,"/uploads/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/recipe/**").permitAll()
-                        .antMatchers(HttpMethod.GET,"/api/freeboard/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/posts/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/sns/feed/**").permitAll()
                         .antMatchers(HttpMethod.POST,"/api/upload/presigned/profile").permitAll()
@@ -103,9 +102,6 @@ public class WebSecurityConfig {
 
                         // posts - 조회만 공개
                         .antMatchers( "/api/posts/**").authenticated()
-
-                        // freeboard - 조회만 공개
-                        .antMatchers("/api/freeboard/**").authenticated()
 
                         // sns - 전체 보호
                         .antMatchers("/api/sns/**").authenticated()
