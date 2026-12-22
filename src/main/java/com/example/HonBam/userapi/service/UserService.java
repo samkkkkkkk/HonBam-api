@@ -45,7 +45,7 @@ public class UserService {
     ) {
         String email = dto.getEmail();
 
-        if (isDuplicate(email, "email")) {
+        if (isDuplicate("email", email)) {
             log.warn("이메일이 중복되었습니다. - {}", email);
             throw new DuplicateEmailException("중복된 이메일 입니다.");
         }
