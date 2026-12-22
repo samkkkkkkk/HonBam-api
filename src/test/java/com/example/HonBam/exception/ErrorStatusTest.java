@@ -141,6 +141,33 @@ class ErrorStatusTest extends TestContainerConfig {
     }
 
     @Test
+    @DisplayName("이미 쓰는 닉네임은 중복으로 알려주고, 가입하면 400을 응답한다")
+    void rejectsDuplicateNickname() throws Exception {
+        String nickname = "닉네임#" + UUID.randomUUID();
+        String email = UUID.randomUUID() + "@test.com";
+        assertResponse(send(checkDuplicate("nickname", nickname)), 200, "false");
+        assertThat(send(signUp(email, nickname, null)).getStatus()).isEqualTo(200);
+
+        assertResponse(send(checkDuplicate("nickname", nickname)), 200, "true");
+        assertResponse(send(checkDuplicate("email", email)), 200, "true");
+        assertResponse(send(signUp(UUID.randomUUID() + "@test.com", nickname, null)), 400, "중복된 닉네임입니다.");
+    }
+
+    @Test
+    @DisplayName("닉네임 없이도 여러 명이 가입할 수 있다")
+    void allowsSignUpWithoutNickname() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            assertThat(send(signUp(UUID.randomUUID() + "@test.com", "", null)).getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    @DisplayName("지원하지 않는 중복 검사 항목은 사용 가능으로 응답하지 않고 400을 응답한다")
+    void rejectsUnknownDuplicateCheckTarget() throws Exception {
+        assertResponse(send(checkDuplicate("phone", "010")), 400, "지원하지 않는 중복 검사 항목입니다.");
+    }
+
+    @Test
     @DisplayName("같은 이메일로 동시에 가입하면 한 건만 성공하고 나머지는 400을 응답한다")
     void respondsBadRequestForConcurrentDuplicateEmail() throws Exception {
         // 두 요청이 모두 중복 검사를 통과한 뒤에 저장하도록, 그 사이에 있는 S3 확인에서 서로 기다리게 한다.
@@ -247,9 +274,17 @@ class ErrorStatusTest extends TestContainerConfig {
     }
 
     private MockHttpServletRequestBuilder signUp(String email, String profileImageKey) {
+        return signUp(email, UUID.randomUUID().toString(), profileImageKey);
+    }
+
+    private MockHttpServletRequestBuilder signUp(String email, String nickname, String profileImageKey) {
         String profile = profileImageKey == null ? "" : ",\"profileImageKey\":\"" + profileImageKey + "\"";
         return json(post("/api/users"), "{\"email\":\"" + email
-                + "\",\"password\":\"password1!\",\"userName\":\"테스트\",\"nickname\":\"테스트\"" + profile + "}");
+                + "\",\"password\":\"password1!\",\"userName\":\"테스트\",\"nickname\":\"" + nickname + "\"" + profile + "}");
+    }
+
+    private MockHttpServletRequestBuilder checkDuplicate(String target, String value) {
+        return get("/api/users/check").param("target", target).param("value", value);
     }
 
     private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {

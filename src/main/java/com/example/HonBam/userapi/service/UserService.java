@@ -53,6 +53,12 @@ public class UserService {
             throw new DuplicateEmailException("중복된 이메일 입니다.");
         }
 
+        // 닉네임은 DB 고유 제약이 없어 소셜 가입이나 동시 가입으로는 겹칠 수 있다. 식별에는 쓰지 않는다.
+        String nickname = dto.getNickname();
+        if (nickname != null && !nickname.isBlank() && isDuplicate("nickname", nickname)) {
+            throw new BadRequestException("중복된 닉네임입니다.");
+        }
+
         String encoded = passwordEncoder.encode(dto.getPassword());
         dto.setPassword(encoded);
 
@@ -120,12 +126,13 @@ public class UserService {
 
     @Transactional
     public boolean isDuplicate(String target, String value) {
-        if (target.equals("userId")) {
+        if (target.equals("nickname")) {
             return userRepository.existsByNickname(value);
         } else if (target.equals("email")) {
             return userRepository.existsByEmail(value);
         }
-        return false;
+        // false를 반환하면 검사하지 않은 값이 "사용 가능"으로 보인다
+        throw new BadRequestException("지원하지 않는 중복 검사 항목입니다.");
     }
 
 

@@ -282,15 +282,6 @@ public class AuthService {
 
     }
 
-    public boolean isDuplicate(String target, String value) {
-        if (target.equals("userId")) {
-            return userRepository.existsByNickname(value);
-        } else if (target.equals("email")) {
-            return userRepository.existsByEmail(value);
-        }
-        return false;
-    }
-
     @Transactional
     public void invalidateUserTokens(String userId) {
         // DB에서 RefreshToken 목록 조회

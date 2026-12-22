@@ -21,7 +21,7 @@ public interface UserRepository
     // @Query("SELECT COUNT(*) FROM User u WHERE u.email =: email") // JPQL
     boolean existsByEmail(String value);
 
-    // 아이디 중복체크
+    // 닉네임 중복 체크
     boolean existsByNickname(String value);
 
     // 특정 ID를 제외한 모든 사용자 조회

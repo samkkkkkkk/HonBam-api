@@ -165,7 +165,7 @@ class UploadRegistrationTest extends TestContainerConfig {
                 .email(email)
                 .password("password1!")
                 .userName("테스트")
-                .nickname("테스트")
+                .nickname(email) // 다른 테스트가 만든 닉네임과 겹치지 않게 한다
                 .profileImageKey(profileImageKey)
                 .build();
     }

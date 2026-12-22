@@ -24,11 +24,11 @@ public class UserController {
 
     private final UserService userService;
 
-    // 이메일 중복 체크
+    // 이메일, 닉네임 중복 체크 (target: email 또는 nickname)
     @GetMapping("/check")
     public ResponseEntity<?> check(@RequestParam(value = "value") String value, @RequestParam(value = "target") String target) {
         if (target.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body("이메일이 없습니다!");
+            return ResponseEntity.badRequest().body("중복 검사 항목이 없습니다.");
         }
         boolean resultFlag = userService.isDuplicate(target, value);
         log.info("{} 중복?? - {}", target, resultFlag);
