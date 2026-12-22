@@ -168,15 +168,7 @@ public class UserService {
                 .orElseThrow(() -> new UserNotFoundException("유저를 찾을 수 없습니다."));
 
         return userProfileMediaRepository.findByUser(user)
-                .map(profileMedia -> {
-                    String fileKey = profileMedia.getMedia().getFileKey();
-                    // 1. 카카오 등 외부 URL인 경우
-                    if (fileKey.startsWith("http")) {
-                        return fileKey;
-                    }
-                    // 2. S3 파일인 경우 (Presigned URL 생성)
-                    return presignedUrlService.generatePresignedGetUrl(fileKey);
-                })
+                .map(profileMedia -> presignedUrlService.resolveProfileImageUrl(profileMedia.getMedia().getFileKey()))
                 .orElse(null); // 프로필 사진이 없으면 null 반환
     }
 }

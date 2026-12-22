@@ -316,7 +316,7 @@ public class PostService {
                     boolean liked = likedPostIds.contains(post.getId());
                     String profileKey = profileKeyMap.get(author.getId());
                     String profileUrl = (profileKey != null)
-                            ? presignedUrlService.generatePresignedGetUrl(profileKey)
+                            ? presignedUrlService.resolveProfileImageUrl(profileKey)
                             : null;
                     return convertToDTO(post, author, liked, profileUrl);
                 })
@@ -420,7 +420,7 @@ public class PostService {
 
                     String profileKey = profileKeyMap.get(author.getId());
                     String profileUrl = (profileKey != null)
-                            ? presignedUrlService.generatePresignedGetUrl(profileKey)
+                            ? presignedUrlService.resolveProfileImageUrl(profileKey)
                             : null;
 
                     return buildTodayShotDTO(post, author, profileUrl);
@@ -431,7 +431,7 @@ public class PostService {
 
     private String resolveAuthorProfileUrl(User author) {
         return userProfileMediaRepository.findByUser(author)
-                .map(u -> presignedUrlService.generatePresignedGetUrl(u.getMedia().getFileKey()))
+                .map(u -> presignedUrlService.resolveProfileImageUrl(u.getMedia().getFileKey()))
                 .orElse(null);
     }
 

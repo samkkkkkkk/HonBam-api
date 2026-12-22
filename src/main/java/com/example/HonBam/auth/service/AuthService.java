@@ -8,15 +8,10 @@ import com.example.HonBam.config.AuthProperties;
 import com.example.HonBam.exception.InvalidPasswordException;
 import com.example.HonBam.exception.InvalidRefreshTokenException;
 import com.example.HonBam.exception.UserNotFoundException;
-import com.example.HonBam.upload.entity.Media;
-import com.example.HonBam.upload.entity.MediaPurpose;
-import com.example.HonBam.upload.repository.MediaRepository;
 import com.example.HonBam.auth.dto.request.LoginRequestDTO;
 import com.example.HonBam.auth.dto.response.KakaoUserDTO;
 import com.example.HonBam.auth.dto.response.RefreshResponseDTO;
 import com.example.HonBam.userapi.entity.User;
-import com.example.HonBam.userapi.entity.UserProfileMedia;
-import com.example.HonBam.userapi.repository.UserProfileMediaRepository;
 import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,8 +51,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
-    private final MediaRepository mediaRepository;
-    private final UserProfileMediaRepository userProfileMediaRepository;
+    private final ExternalProfileImageService externalProfileImageService;
 
 
 
@@ -114,7 +108,7 @@ public class AuthService {
             String kakaoProfileUrl = dto.getKakaoAccount().getProfile().getProfileImageUrl();
 
             if (kakaoProfileUrl != null && !kakaoProfileUrl.isBlank()) {
-                saveKakaoProfileImage(user, kakaoProfileUrl);
+                externalProfileImageService.sync(user, kakaoProfileUrl);
             }
         }
 
@@ -141,31 +135,6 @@ public class AuthService {
                 .set("refresh:" + refreshHash, foundUser.getId(), authProperties.getToken().getRefreshExpireDuration());
 
         return new LoginResult(accessToken, refresh);
-    }
-
-    private void saveKakaoProfileImage(User user, String kakaoProfileUrl) {
-        try {
-            // 1. Media 엔티티 생성 (S3 관련 로직 생략하고 URL만 저장)
-            Media media = Media.builder()
-                    .fileKey(kakaoProfileUrl) // 키 대신 전체 URL 저장
-                    .contentType("IMAGE")       // 카카오는 보통 이미지
-                    .mediaPurpose(MediaPurpose.PROFILE)
-                    .build();
-
-            // 2. Media 저장
-            Media savedMedia = mediaRepository.save(media);
-
-            // 3. UserProfileMedia 연결
-            UserProfileMedia userProfileMedia = UserProfileMedia.builder()
-                    .user(user)
-                    .media(savedMedia)
-                    .build();
-
-            userProfileMediaRepository.save(userProfileMedia);
-
-        } catch (Exception e) {
-            log.warn("카카오 프로필 이미지 저장 실패 (로그인은 진행): {}", e.getMessage());
-        }
     }
 
     private KakaoUserDTO getKakaoUserInfo(String accessToken) {
