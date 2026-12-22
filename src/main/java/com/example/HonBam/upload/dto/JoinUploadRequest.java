@@ -10,4 +10,5 @@ import lombok.*;
 public class JoinUploadRequest {
     private String fileName;
     private String contentType;
+    private Long fileSize;  // 바이트
 }

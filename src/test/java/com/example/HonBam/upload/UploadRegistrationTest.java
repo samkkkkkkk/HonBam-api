@@ -56,6 +56,7 @@ class UploadRegistrationTest extends TestContainerConfig {
 
     private final String imageKey = "test/" + UUID.randomUUID() + ".png";
     private final String textKey = "test/" + UUID.randomUUID() + ".txt";
+    private final String largeKey = "test/" + UUID.randomUUID() + ".png";
     private final String missingKey = "test/" + UUID.randomUUID() + ".png";
     private final String email = UUID.randomUUID() + "@test.com";
 
@@ -68,7 +69,7 @@ class UploadRegistrationTest extends TestContainerConfig {
             }
             return HeadObjectResponse.builder()
                     .contentType(key.equals(textKey) ? "text/plain" : "image/png")
-                    .contentLength(1024L)
+                    .contentLength(key.equals(largeKey) ? 10 * 1024 * 1024 + 1L : 1024L)
                     .build();
         });
     }
@@ -76,7 +77,7 @@ class UploadRegistrationTest extends TestContainerConfig {
     @Test
     @DisplayName("여러 파일 중 하나라도 검증에 실패하면 아무 파일도 저장하지 않는다")
     void savesNothingWhenAnyFileIsInvalid() {
-        for (String invalidKey : List.of(textKey, missingKey)) {
+        for (String invalidKey : List.of(textKey, largeKey, missingKey)) {
             assertThatThrownBy(() -> uploadService.completeUpload("uploader", List.of(post(imageKey), post(invalidKey))));
             assertThat(mediaRepository.existsByFileKey(imageKey)).isFalse();
         }
@@ -115,7 +116,7 @@ class UploadRegistrationTest extends TestContainerConfig {
     @Test
     @DisplayName("프로필 이미지 확인에 실패하면 회원을 저장하지 않는다")
     void signUpFailsWhenProfileImageIsInvalid() {
-        for (String invalidKey : List.of(textKey, missingKey)) {
+        for (String invalidKey : List.of(textKey, largeKey, missingKey)) {
             assertThatThrownBy(() -> userService.create(signUpRequest(invalidKey)))
                     .hasMessage("프로필 설정 중 오류 발생");
             assertThat(userRepository.existsByEmail(email)).isFalse();

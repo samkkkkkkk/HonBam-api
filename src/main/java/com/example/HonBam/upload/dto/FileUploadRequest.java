@@ -12,4 +12,5 @@ public class FileUploadRequest {
     private String fileName;
     private String contentType;
     private MediaPurpose mediaPurpose;
+    private Long fileSize;  // 바이트
 }

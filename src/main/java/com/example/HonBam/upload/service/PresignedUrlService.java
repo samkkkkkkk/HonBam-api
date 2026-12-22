@@ -35,19 +35,22 @@ public class PresignedUrlService {
 
     public List<UploadResponseDTO> generateUploadUrls(List<FileUploadRequest> requests) {
         return requests.stream()
-                .map(req -> generateUploadUrl(req.getFileName(), req.getContentType(), req.getMediaPurpose()))
+                .map(req -> generateUploadUrl(req.getFileName(), req.getContentType(), req.getMediaPurpose(), req.getFileSize()))
                 .collect(Collectors.toList());
     }
 
-    public UploadResponseDTO generateUploadUrl(String fileName, String contentType, MediaPurpose mediaPurpose) {
+    public UploadResponseDTO generateUploadUrl(String fileName, String contentType, MediaPurpose mediaPurpose, Long fileSize) {
+        UploadPolicy.validate(mediaPurpose, contentType, fileSize);
+
         // 파일 경로 생성 (예: 2025-12-07/uuid-test.png)
         String objectName = buildFileKey(mediaPurpose.getPrefix(), fileName);
 
-        // S3에 저장될 파일 정보
+        // S3에 저장될 파일 정보. 크기도 서명에 포함되므로 다른 크기로 올리면 S3가 거절한다
         PutObjectRequest objectRequest = PutObjectRequest.builder()
                 .bucket(bucket)
                 .key(objectName)
                 .contentType(contentType)
+                .contentLength(fileSize)
                 .build();
 
         // Presigned URL 생성 요청
@@ -92,9 +95,7 @@ public class PresignedUrlService {
 
 
     public UploadResponseDTO generateProfileUploadUrl(JoinUploadRequest request) {
-        if (!request.getContentType().startsWith("image/")) {
-            throw new IllegalArgumentException("프로필은 이미지 파일만 허용됩니다.");
-        }
+        UploadPolicy.validate(MediaPurpose.PROFILE, request.getContentType(), request.getFileSize());
 
         String objectKey = buildFileKey("profile", request.getFileName());
 
@@ -102,6 +103,7 @@ public class PresignedUrlService {
                 .bucket(bucket)
                 .key(objectKey)
                 .contentType(request.getContentType())
+                .contentLength(request.getFileSize())
                 .build();
 
         PutObjectPresignRequest presignRequest =

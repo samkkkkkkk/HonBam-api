@@ -42,7 +42,7 @@ public class UploadService {
     }
 
     /**
-     * 파일이 S3에 실제로 있는지와 용도별 형식을 확인한다.
+     * 파일이 S3에 실제로 있는지와 용도별 형식·크기를 확인한다.
      * S3 응답을 기다리는 동안 DB 커넥션을 점유하지 않도록 트랜잭션 밖에서 호출해야 하며, 안에서 호출하면 예외가 발생한다.
      *
      * <p>호출하는 메서드에도 {@code @Transactional(propagation = NEVER 또는 NOT_SUPPORTED)}를 붙이지 않는다.
@@ -63,7 +63,7 @@ public class UploadService {
                         .key(fileKey)
                         .build()
         );
-        validatePolicy(purpose, head.contentType());
+        UploadPolicy.validate(purpose, head.contentType(), head.contentLength());
 
         return new VerifiedUpload(fileKey, purpose, head.contentType(), head.contentLength(), false);
     }
@@ -84,26 +84,5 @@ public class UploadService {
                             .fileSize(upload.getFileSize())
                             .build());
                 });
-    }
-
-    private void validatePolicy(MediaPurpose purpose, String contentType) {
-        switch (purpose) {
-            case PROFILE:
-                if (!contentType.startsWith("image/")) {
-                    throw new IllegalArgumentException("프로필은 이미지 파일만 허용");
-                }
-                break;
-
-            case POST:
-                // image/*, video/* 모두 허용
-                if (!(contentType.startsWith("image/")
-                        || contentType.startsWith("video/"))) {
-                    throw new IllegalArgumentException("게시글은 이미지 또는 영상만 허용");
-                }
-                break;
-
-            case CHAT:
-                break;
-        }
     }
 }
