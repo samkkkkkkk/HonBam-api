@@ -28,12 +28,20 @@ import org.springframework.web.context.WebApplicationContext;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import javax.servlet.Filter;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -121,6 +129,49 @@ class ErrorStatusTest extends TestContainerConfig {
                 .contains("회원 가입 정상 수행됨")
                 .doesNotContain("password1!")
                 .doesNotContain(userRepository.findByEmail(email).orElseThrow().getPassword());
+    }
+
+    @Test
+    @DisplayName("같은 이메일로 동시에 가입하면 한 건만 성공하고 나머지는 400을 응답한다")
+    void respondsBadRequestForConcurrentDuplicateEmail() throws Exception {
+        // 두 요청이 모두 중복 검사를 통과한 뒤에 저장하도록, 그 사이에 있는 S3 확인에서 서로 기다리게 한다.
+        CyclicBarrier bothChecked = new CyclicBarrier(2);
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenAnswer(call -> {
+            bothChecked.await(10, TimeUnit.SECONDS);
+            return HeadObjectResponse.builder().contentType("image/png").contentLength(10L).build();
+        });
+        String email = UUID.randomUUID() + "@test.com";
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            List<Future<MockHttpServletResponse>> requests = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                requests.add(executor.submit(() -> send(signUp(email, "profile/" + UUID.randomUUID() + ".png"))));
+            }
+            List<MockHttpServletResponse> responses = new ArrayList<>();
+            for (Future<MockHttpServletResponse> request : requests) {
+                responses.add(request.get(30, TimeUnit.SECONDS));
+            }
+
+            assertThat(responses).extracting(MockHttpServletResponse::getStatus).containsExactlyInAnyOrder(200, 400);
+            for (MockHttpServletResponse response : responses) {
+                if (response.getStatus() == 400) {
+                    assertResponse(response, 400, "중복된 이메일 입니다.");
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    @DisplayName("이메일 중복이 아닌 제약 위반은 이메일 중복으로 안내하지 않는다")
+    void doesNotReportOtherViolationAsDuplicateEmail() throws Exception {
+        String tooLongAddress = "가".repeat(300); // address 컬럼은 255자
+        assertResponse(send(json(post("/api/users"), "{\"email\":\"" + UUID.randomUUID()
+                        + "@test.com\",\"password\":\"password1!\",\"userName\":\"테스트\",\"address\":\""
+                        + tooLongAddress + "\"}")), 500,
+                "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
     }
 
     @Test

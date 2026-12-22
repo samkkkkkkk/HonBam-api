@@ -21,6 +21,7 @@ import com.example.HonBam.userapi.repository.UserProfileMediaRepository;
 import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -58,16 +59,30 @@ public class UserService {
         boolean hasProfileImage = dto.getProfileImageKey() != null && !dto.getProfileImageKey().isBlank();
         VerifiedUpload profileImage = hasProfileImage ? verifyProfileImage(dto.getProfileImageKey()) : null;
 
-        User saved = transactionTemplate.execute(status -> {
-            User user = userRepository.save(dto.toEntity());
-            if (profileImage != null) {
-                linkProfileImage(user, profileImage);
-            }
-            return user;
-        });
+        User saved = saveUser(dto, profileImage);
         log.info("회원 가입 정상 수행됨! - userId: {}", saved.getId());
 
         return new UserSignUpResponseDTO(saved);
+    }
+
+    private User saveUser(UserRequestSignUpDTO dto, VerifiedUpload profileImage) {
+        try {
+            return transactionTemplate.execute(status -> {
+                // 제약 위반이 프로필 저장 중이 아니라 여기서 드러나도록 바로 INSERT한다
+                User user = userRepository.saveAndFlush(dto.toEntity());
+                if (profileImage != null) {
+                    linkProfileImage(user, profileImage);
+                }
+                return user;
+            });
+        } catch (DataIntegrityViolationException e) {
+            // 중복 검사와 저장 사이에 다른 요청이 같은 이메일로 가입한 경우.
+            // 제약 이름은 환경마다 다를 수 있으므로(Hibernate 자동 생성), 이메일을 다시 조회해 다른 제약 위반과 구분한다.
+            if (isDuplicate("email", dto.getEmail())) {
+                throw new DuplicateEmailException("중복된 이메일 입니다.");
+            }
+            throw e;
+        }
     }
 
     private VerifiedUpload verifyProfileImage(String fileKey) {
