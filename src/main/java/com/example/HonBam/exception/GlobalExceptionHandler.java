@@ -96,10 +96,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .body(new ErrorResponse("MEDIA_ACCESS_DENIED", ex.getMessage()));
     }
 
+    // 다른 사람의 게시글, 댓글, 파일을 수정·삭제·사용하려는 경우
+    @ExceptionHandler(CustomUnauthorizedException.class)
+    public ResponseEntity<ErrorResponse> handleNotOwner(CustomUnauthorizedException ex) {
+        return ResponseEntity
+                .status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse("NOT_OWNER", ex.getMessage()));
+    }
+
     // 요청이 잘못된 경우. 메시지를 사용자에게 그대로 보여준다.
     @ExceptionHandler({
             BadRequestException.class,
-            CustomUnauthorizedException.class,
             DuplicateEmailException.class,
             InvalidPasswordException.class,
             NoRegisteredArgumentsException.class,

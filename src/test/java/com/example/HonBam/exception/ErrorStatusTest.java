@@ -5,6 +5,10 @@ import ch.qos.logback.classic.Logger;
 import com.example.HonBam.auth.TokenProvider;
 import com.example.HonBam.common.ChatTestFixture;
 import com.example.HonBam.common.TestContainerConfig;
+import com.example.HonBam.snsapi.entity.Comment;
+import com.example.HonBam.snsapi.entity.Post;
+import com.example.HonBam.snsapi.repository.CommentRepository;
+import com.example.HonBam.snsapi.repository.PostRepository;
 import com.example.HonBam.userapi.entity.Role;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.repository.UserRepository;
@@ -46,6 +50,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -68,6 +73,10 @@ class ErrorStatusTest extends TestContainerConfig {
     ChatTestFixture fixture;
     @Autowired
     UserRepository userRepository;
+    @Autowired
+    PostRepository postRepository;
+    @Autowired
+    CommentRepository commentRepository;
     @Autowired
     TokenProvider tokenProvider;
 
@@ -172,6 +181,30 @@ class ErrorStatusTest extends TestContainerConfig {
                         + "@test.com\",\"password\":\"password1!\",\"userName\":\"테스트\",\"address\":\""
                         + tooLongAddress + "\"}")), 500,
                 "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+    }
+
+    @Test
+    @DisplayName("다른 사람의 게시글·댓글을 수정하거나 삭제하면 403을 응답한다")
+    void respondsForbiddenForOthersPostAndComment() throws Exception {
+        User other = fixture.createUsers(1).get(0);
+        Post post = postRepository.save(Post.builder().authorId(other.getId()).content("글").build());
+        Comment comment = commentRepository.save(
+                Comment.builder().postId(post.getId()).authorId(other.getId()).content("댓글").build());
+        String postPath = "/api/sns/feed/" + post.getId();
+        String commentPath = "/api/sns/posts/" + post.getId() + "/comments/" + comment.getId();
+
+        for (MockHttpServletRequestBuilder request : List.of(
+                json(put(postPath), "{\"content\":\"수정\"}"),
+                delete(postPath),
+                json(put(commentPath), "{\"content\":\"수정\"}"),
+                delete(commentPath))) {
+            MockHttpServletResponse response = send(login(request));
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(response.getContentAsString(StandardCharsets.UTF_8))
+                    .contains("\"errorCode\":\"NOT_OWNER\"", "본인");
+        }
+        assertThat(postRepository.existsById(post.getId())).isTrue();
+        assertThat(commentRepository.existsById(comment.getId())).isTrue();
     }
 
     @Test
