@@ -1,5 +1,7 @@
 package com.example.HonBam.exception;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
 import com.example.HonBam.auth.TokenProvider;
 import com.example.HonBam.common.ChatTestFixture;
 import com.example.HonBam.common.TestContainerConfig;
@@ -9,9 +11,13 @@ import com.example.HonBam.userapi.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -27,6 +33,7 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import javax.servlet.Filter;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,6 +46,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * 실제 API가 요청 오류와 서버 오류를 구분해 응답하는지 확인한다.
  * 운영과 같은 보안 설정(WebSecurityConfig)을 쓰려고 test 프로필을 켜지 않는다.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class ErrorStatusTest extends TestContainerConfig {
 
     @MockBean
@@ -91,6 +99,31 @@ class ErrorStatusTest extends TestContainerConfig {
     }
 
     @Test
+    @DisplayName("가입 입력값이 잘못되면 400과 항목 이름만 응답하고, 비밀번호는 로그와 응답에 남기지 않는다")
+    void hidesPasswordWhenSignUpIsInvalid(CapturedOutput output) throws Exception {
+        String shortPassword = "Pw-7x!";
+        MockHttpServletResponse response = withInfoLog(() -> send(json(post("/api/users"),
+                "{\"email\":\"" + UUID.randomUUID() + "@test.com\",\"password\":\"" + shortPassword
+                        + "\",\"userName\":\"테스트\"}")));
+
+        assertResponse(response, 400, "입력값을 확인해주세요: password");
+        assertThat(output.getAll()).doesNotContain(shortPassword);
+    }
+
+    @Test
+    @DisplayName("가입에 성공해도 비밀번호 원문과 해시를 로그에 남기지 않는다")
+    void hidesPasswordWhenSignUpSucceeds(CapturedOutput output) throws Exception {
+        String email = UUID.randomUUID() + "@test.com";
+        MockHttpServletResponse response = withInfoLog(() -> send(signUp(email, null)));
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(output.getAll())
+                .contains("회원 가입 정상 수행됨")
+                .doesNotContain("password1!")
+                .doesNotContain(userRepository.findByEmail(email).orElseThrow().getPassword());
+    }
+
+    @Test
     @DisplayName("프로필 파일이 없으면 400, S3 장애면 500을 응답한다")
     void separatesMissingProfileFromS3Failure() throws Exception {
         when(s3Client.headObject(any(HeadObjectRequest.class))).thenThrow(NoSuchKeyException.builder().build());
@@ -115,6 +148,18 @@ class ErrorStatusTest extends TestContainerConfig {
     void respondsBadRequestForUnknownOrder() throws Exception {
         assertResponse(send(login(json(post("/api/tosspay/confirm"),
                 "{\"orderId\":\"none\",\"amount\":9900,\"paymentKey\":\"key\"}"))), 400, "존재하지 않는 주문 번호입니다.");
+    }
+
+    /** 테스트 설정은 WARN부터 남기므로, 운영처럼 INFO 로그까지 남긴 상태로 실행한다. */
+    private static <T> T withInfoLog(Callable<T> action) throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger("com.example.HonBam");
+        Level original = logger.getLevel();
+        logger.setLevel(Level.INFO);
+        try {
+            return action.call();
+        } finally {
+            logger.setLevel(original);
+        }
     }
 
     private MockHttpServletRequestBuilder signUp(String email, String profileImageKey) {

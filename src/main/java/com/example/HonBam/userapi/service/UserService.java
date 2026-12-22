@@ -65,7 +65,7 @@ public class UserService {
             }
             return user;
         });
-        log.info("회원 가입 정상 수행됨! - saved user - {}", saved);
+        log.info("회원 가입 정상 수행됨! - userId: {}", saved.getId());
 
         return new UserSignUpResponseDTO(saved);
     }

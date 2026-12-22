@@ -6,7 +6,6 @@ import com.example.HonBam.config.AuthProperties;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.util.CookieUtil;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -34,7 +33,6 @@ import java.util.concurrent.TimeUnit;
 @Component
 @RequiredArgsConstructor
 @Profile("!test")
-@Slf4j
 public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
 
     private final TokenProvider tokenProvider;
@@ -88,9 +86,6 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
                 String refreshToken = client.getRefreshToken() != null
                         ? client.getRefreshToken().getTokenValue()
                         : "";
-
-                log.info("SNS AccessToken = {}", accessToken);
-                log.info("SNS RefreshToken = {}", refreshToken);
 
                 String key = "social:token:" + user.getId();
                 Map<String, String> tokenInfo = Map.of(
