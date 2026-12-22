@@ -1,5 +1,7 @@
 package com.example.HonBam.userapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
+import com.example.HonBam.exception.MediaAccessException;
 import com.example.HonBam.auth.TokenProvider;
 import com.example.HonBam.exception.DuplicateEmailException;
 import com.example.HonBam.exception.UserNotFoundException;
@@ -71,9 +73,12 @@ public class UserService {
     private VerifiedUpload verifyProfileImage(String fileKey) {
         try {
             return uploadService.verify(fileKey, MediaPurpose.PROFILE); // 목적은 PROFILE로 고정
-        } catch (Exception e) {
+        } catch (BadRequestException e) {
             log.warn("프로필 이미지 확인 실패: {}", e.getMessage());
-            throw new RuntimeException("프로필 설정 중 오류 발생");
+            throw new BadRequestException("프로필 설정 중 오류 발생");
+        } catch (Exception e) {
+            // S3 장애 등 서버 오류
+            throw new IllegalStateException("프로필 설정 중 오류 발생", e);
         }
     }
 
@@ -90,9 +95,11 @@ public class UserService {
 
             userProfileMediaRepository.save(userProfileMedia);
 
-        } catch (Exception e) {
+        } catch (MediaAccessException e) {
             log.warn("프로필 이미지 연결 실패: {}", e.getMessage());
-            throw new RuntimeException("프로필 설정 중 오류 발생");
+            throw new BadRequestException("프로필 설정 중 오류 발생");
+        } catch (Exception e) {
+            throw new IllegalStateException("프로필 설정 중 오류 발생", e);
         }
     }
 

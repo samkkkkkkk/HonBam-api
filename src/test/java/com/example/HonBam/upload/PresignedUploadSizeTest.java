@@ -1,5 +1,6 @@
 package com.example.HonBam.upload;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.upload.dto.FileUploadRequest;
 import com.example.HonBam.upload.dto.JoinUploadRequest;
 import com.example.HonBam.upload.dto.UploadResponseDTO;
@@ -99,7 +100,7 @@ class PresignedUploadSizeTest {
     void limitsSizeByPurpose(MediaPurpose purpose, String contentType, long maxMb) {
         assertThat(presign(purpose, contentType, maxMb * MB).getUploadUrl()).isNotBlank();
         assertThatThrownBy(() -> presign(purpose, contentType, maxMb * MB + 1))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining(maxMb + "MB");
     }
 
@@ -110,7 +111,7 @@ class PresignedUploadSizeTest {
                 .getUploadUrl()).isNotBlank();
         assertThatThrownBy(() -> service.generateProfileUploadUrl(
                 new JoinUploadRequest("a.png", "image/png", 5 * MB + 1)))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(BadRequestException.class);
     }
 
     @Test
@@ -118,7 +119,7 @@ class PresignedUploadSizeTest {
     void rejectsMissingOrNonPositiveSize() {
         for (Long size : new Long[]{null, 0L, -1L}) {
             assertThatThrownBy(() -> presign(MediaPurpose.CHAT, "image/png", size))
-                    .isInstanceOf(IllegalArgumentException.class);
+                    .isInstanceOf(BadRequestException.class);
         }
     }
 

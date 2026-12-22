@@ -1,7 +1,6 @@
 package com.example.HonBam.userapi.api;
 
 import com.example.HonBam.auth.TokenUserInfo;
-import com.example.HonBam.exception.NoRegisteredArgumentsException;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
 import com.example.HonBam.auth.dto.response.LoginResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
@@ -45,16 +44,8 @@ public class UserController {
             log.warn(result.toString());
             return ResponseEntity.badRequest().body(result.getFieldError());
         }
-        try {
-            UserSignUpResponseDTO responseDTO = userService.create(dto);
-            return ResponseEntity.ok().body(responseDTO);
-        } catch (RuntimeException e) {
-            log.warn("이메일 중복!");
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.warn("기타 예외가 발생했습니다!");
-            return ResponseEntity.internalServerError().build();
-        }
+        UserSignUpResponseDTO responseDTO = userService.create(dto);
+        return ResponseEntity.ok().body(responseDTO);
     }
 
     // 외원 등급 승급
@@ -62,17 +53,8 @@ public class UserController {
     @PreAuthorize("hasRole('ROLE_COMMON')")
     public ResponseEntity<?> paypromote(@AuthenticationPrincipal TokenUserInfo userInfo) {
         log.info("/api/auth/paypromote PUT!");
-        try {
-            LoginResponseDTO responseDTO = userService.promoteToPayPremium(userInfo.getUserId());
-            return ResponseEntity.ok().body(responseDTO);
-        } catch (NoRegisteredArgumentsException | IllegalArgumentException e) {
-            e.printStackTrace();
-            log.warn(e.getMessage());
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body(e.getMessage());
-        }
+        LoginResponseDTO responseDTO = userService.promoteToPayPremium(userInfo.getUserId());
+        return ResponseEntity.ok().body(responseDTO);
     }
 
     // 프로필 이미지 요청

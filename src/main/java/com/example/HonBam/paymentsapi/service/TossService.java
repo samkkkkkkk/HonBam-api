@@ -1,5 +1,6 @@
 package com.example.HonBam.paymentsapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.auth.TokenUserInfo;
 import com.example.HonBam.config.TossPaymentsConfig;
 import com.example.HonBam.exception.OrderNotFoundException;
@@ -50,7 +51,7 @@ public class TossService {
 
     private User findUserByToken(TokenUserInfo userInfo) {
         if (userInfo == null || userInfo.getUserId() == null) {
-            throw new RuntimeException("인증 정보가 유효하지 않습니다.");
+            throw new BadRequestException("인증 정보가 유효하지 않습니다.");
         }
         return userRepository.findById(userInfo.getUserId())
                 .orElseThrow(() -> new UserNotFoundException("회원 조회에 실패했습니다!"));
@@ -77,9 +78,12 @@ public class TossService {
 
         PaidInfo paidInfo;
         PaymentInfo foundPayment = paymentInfoRepository.findPaymentByOrderId(requestDTO.getOrderId());
+        if (foundPayment == null) {
+            throw new OrderNotFoundException("존재하지 않는 주문 번호입니다.");
+        }
 
         if (amount != foundPayment.getAmount() || !orderId.equals(foundPayment.getOrderId())) {
-            throw new IllegalArgumentException("주문 정보가 일치하지 않습니다.");
+            throw new BadRequestException("주문 정보가 일치하지 않습니다.");
         }
 
         TosspaymentRequestDTO tosspaymentRequestDTO = getMapResponseEntity(orderId, paymentKey, amount, authorizations);
@@ -141,7 +145,7 @@ public class TossService {
                 .bodyToMono(TossPaymentResponseDTO.class)
                 .block();
         if (!paidInfo.getOrderId().equals(responseData.getOrderId())) {
-            throw new IllegalArgumentException("잘못된 정보입니다.");
+            throw new BadRequestException("잘못된 정보입니다.");
         }
         log.info("주문 조회: {}", responseData);
         return responseData;

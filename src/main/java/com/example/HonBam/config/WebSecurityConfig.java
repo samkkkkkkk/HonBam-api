@@ -91,7 +91,7 @@ public class WebSecurityConfig {
                         .antMatchers(HttpMethod.GET,"/uploads/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/recipe/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/posts/**").permitAll()
-                        .antMatchers(HttpMethod.GET,"/api/sns/feed/**").permitAll()
+                        .antMatchers(HttpMethod.GET,"/api/sns/feed/explore", "/api/sns/feed/today-shots").permitAll()
                         .antMatchers(HttpMethod.POST,"/api/upload/presigned/profile").permitAll()
 
                         // swagger

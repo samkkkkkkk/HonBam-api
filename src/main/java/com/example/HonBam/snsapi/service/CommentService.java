@@ -1,5 +1,7 @@
 package com.example.HonBam.snsapi.service;
 
+import com.example.HonBam.exception.CustomUnauthorizedException;
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.exception.CommentNotFoundException;
 import com.example.HonBam.exception.PostNotFoundException;
 import com.example.HonBam.exception.UserNotFoundException;
@@ -50,7 +52,7 @@ public class CommentService {
                     .orElseThrow(() -> new CommentNotFoundException("댓글이 존재하지 않습니다."));
 
             if (parent.getParentId() != null) {
-                throw new RuntimeException("대댓글에 댓글을 작성할 수 없습니다.");
+                throw new BadRequestException("대댓글에 댓글을 작성할 수 없습니다.");
             }
         }
 
@@ -71,7 +73,7 @@ public class CommentService {
         // 게시글 댓글 수 증가
         int updated = postRepository.increaseCommentCount(postId);
         if (updated == 0) {
-            throw new IllegalArgumentException("댓글 증가 처리에 실패했습니다.");
+            throw new IllegalStateException("댓글 증가 처리에 실패했습니다.");
         }
 
         return convertToCommentDTO(saved);
@@ -87,7 +89,7 @@ public class CommentService {
                 .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
         if (!comment.getAuthorId().equals(userId)) {
-            throw new SecurityException("본인 댓글만 수정할 수 있습니다.");
+            throw new CustomUnauthorizedException("본인 댓글만 수정할 수 있습니다.");
         }
 
         comment.editContent(requestDTO.getContent());
@@ -101,14 +103,14 @@ public class CommentService {
                 .orElseThrow(() -> new CommentNotFoundException("댓글을 찾을 수 없습니다."));
 
         if (!comment.getAuthorId().equals(userId)) {
-            throw new SecurityException("본인 댓글만 삭제할 수 있습니다.");
+            throw new CustomUnauthorizedException("본인 댓글만 삭제할 수 있습니다.");
         }
 
         commentRepository.delete(comment);
 
         int updated = postRepository.decreaseCommentCount(comment.getPostId());
         if (updated == 0) {
-            throw new IllegalArgumentException("댓글 삭제는 완료 되었지만 댓글 수 감소 처리에 실패했습니다.");
+            throw new IllegalStateException("댓글 삭제는 완료 되었지만 댓글 수 감소 처리에 실패했습니다.");
         }
 
     }

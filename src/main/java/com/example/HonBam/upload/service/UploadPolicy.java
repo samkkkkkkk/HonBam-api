@@ -1,5 +1,6 @@
 package com.example.HonBam.upload.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.upload.entity.MediaPurpose;
 
 /** 용도별로 허용하는 파일 형식과 최대 크기. URL을 발급할 때와 업로드 완료를 확인할 때 같은 기준을 적용한다. */
@@ -15,17 +16,17 @@ final class UploadPolicy {
 
     static void validate(MediaPurpose purpose, String contentType, Long fileSize) {
         if (purpose == null) {
-            throw new IllegalArgumentException("파일 용도가 필요합니다.");
+            throw new BadRequestException("파일 용도가 필요합니다.");
         }
         String type = contentType == null ? "" : contentType;
         validateContentType(purpose, type);
 
         if (fileSize == null || fileSize <= 0) {
-            throw new IllegalArgumentException("파일 크기가 올바르지 않습니다.");
+            throw new BadRequestException("파일 크기가 올바르지 않습니다.");
         }
         long maxSize = maxSize(purpose, type);
         if (fileSize > maxSize) {
-            throw new IllegalArgumentException(
+            throw new BadRequestException(
                     String.format("파일 크기는 최대 %dMB까지 허용됩니다.", maxSize / MB));
         }
     }
@@ -34,13 +35,13 @@ final class UploadPolicy {
         switch (purpose) {
             case PROFILE:
                 if (!contentType.startsWith("image/")) {
-                    throw new IllegalArgumentException("프로필은 이미지 파일만 허용");
+                    throw new BadRequestException("프로필은 이미지 파일만 허용");
                 }
                 break;
 
             case POST:
                 if (!(contentType.startsWith("image/") || contentType.startsWith("video/"))) {
-                    throw new IllegalArgumentException("게시글은 이미지 또는 영상만 허용");
+                    throw new BadRequestException("게시글은 이미지 또는 영상만 허용");
                 }
                 break;
 

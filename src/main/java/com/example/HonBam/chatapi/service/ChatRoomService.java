@@ -1,5 +1,6 @@
 package com.example.HonBam.chatapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.chatapi.component.ChatEventBroadcaster;
 import com.example.HonBam.chatapi.dto.ChatReadEvent;
 import com.example.HonBam.chatapi.dto.request.CreateRoomRequest;
@@ -52,7 +53,7 @@ public class ChatRoomService {
 
     public ChatRoom findByRoomUuid(String uuid) {
         return chatRoomRepository.findByRoomUuid(uuid)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 채팅방입니다: " + uuid));
+                .orElseThrow(() -> new ChatRoomNotFoundException("존재하지 않는 채팅방입니다."));
     }
 
     @Transactional
@@ -188,7 +189,7 @@ public class ChatRoomService {
     // 내가 참여중인 방 리스트
     public List<ChatRoomListResponseDTO> roomList(String userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
         List<ChatRoomUser> joinedRooms = chatRoomUserRepository.findUserByUserWithParticipants(userId);
 
@@ -271,8 +272,10 @@ public class ChatRoomService {
         chatRoomRepository.save(newRoom);
 
         // 3. 참여자 추가
-        User requester = userRepository.findById(requesterId).orElseThrow();
-        User target = userRepository.findById(targetUserId).orElseThrow();
+        User requester = userRepository.findById(requesterId)
+                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
+        User target = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new UserNotFoundException("대상자를 찾을 수 없습니다."));
 
         chatRoomUserRepository.save(ChatRoomUser.builder().room(newRoom).user(requester).build());
         chatRoomUserRepository.save(ChatRoomUser.builder().room(newRoom).user(target).build());
@@ -363,7 +366,7 @@ public class ChatRoomService {
         log.info("[JOIN READ] room={}, user={}", roomUuid, userId);
 
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
-                .orElseThrow(() -> new RuntimeException("채팅방을 찾을 수 없습니다."));
+                .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
 
         // 마지막 메시지 가져오기
         ChatMessage lastMessage = chatMessageRepository
@@ -377,7 +380,7 @@ public class ChatRoomService {
         }
 
         User reader = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("읽음 처리 대상자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new UserNotFoundException("읽음 처리 대상자를 찾을 수 없습니다."));
 
         // 마지막 메시지를 읽은 것으로 표시
         chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, lastMessage.getId());
@@ -390,10 +393,10 @@ public class ChatRoomService {
     public void markMessageAsRead(String roomUuid, String userId, Long messageId) {
 
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
-                .orElseThrow(() -> new RuntimeException("채팅방을 찾을 수 없습니다."));
+                .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
 
         ChatMessage message = chatMessageRepository.findById(messageId)
-                .orElseThrow(() -> new RuntimeException("메시지를 찾을 수 없습니다."));
+                .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
 
         if (message.getSenderId().equals(userId)) {
             log.debug("본인 메시지는 읽음 처리가 필요 없습니다. 받은 메시지Id={}", messageId);
@@ -401,7 +404,7 @@ public class ChatRoomService {
         }
 
         User reader = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("읽음 처리 대상 사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new UserNotFoundException("읽음 처리 대상 사용자를 찾을 수 없습니다."));
 
         // lastReadMessageId 갱신
         chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, messageId);
@@ -444,7 +447,7 @@ public class ChatRoomService {
 
         // 읽지 않은 인원 수 계산
         ChatMessage lastMessage = chatMessageRepository.findById(lastMessageId)
-                .orElseThrow(() -> new RuntimeException("메시지를 찾을 수 없습니다."));
+                .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
         long unreadCount = chatRoomUserRepository.countUnreadUsersForMessage(
                 room.getId(), lastMessageId, lastMessage.getSenderId());
 

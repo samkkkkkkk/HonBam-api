@@ -1,5 +1,6 @@
 package com.example.HonBam.chatapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.chatapi.dto.request.ChatMessageRequest;
 import com.example.HonBam.chatapi.entity.ChatMedia;
 import com.example.HonBam.chatapi.entity.ChatMessage;
@@ -61,16 +62,16 @@ public class MessageSaveCoreService {
 
             // 2-1) 요청한 개수와 조회된 개수 일치 검증
             if (medias.size() != uniqueIds.size()) {
-                throw new IllegalArgumentException("존재하지 않는 첨부 파일이 포함되어 있습니다.");
+                throw new BadRequestException("존재하지 않는 첨부 파일이 포함되어 있습니다.");
             }
 
             // 소유자/목적 검증
             for (Media m : medias) {
                 if (!senderId.equals(m.getUploaderId())) {
-                    throw new IllegalArgumentException("본인 파일만 첨부할 수 있습니다.");
+                    throw new BadRequestException("본인 파일만 첨부할 수 있습니다.");
                 }
                 if (m.getMediaPurpose() != MediaPurpose.CHAT) {
-                    throw new IllegalArgumentException("채팅 첨부용 파일만 허용됩니다.");
+                    throw new BadRequestException("채팅 첨부용 파일만 허용됩니다.");
                 }
             }
 

@@ -46,13 +46,9 @@ public class WidgetController {
 
     @PostMapping("/confirm")
     public @ResponseBody ResponseEntity<?> confirmPayment(@RequestBody PaymentConfirmReqDTO requestDTO,
-                                                @AuthenticationPrincipal TokenUserInfo userInfo) {
-        try {
-            TossPaymentResponseDTO confirmDTO = tossService.confirm(requestDTO, userInfo);
-            return ResponseEntity.ok().body(confirmDTO);
-        } catch (JsonProcessingException e) {
-            return ResponseEntity.internalServerError().body(e.getMessage());
-        }
+                                                @AuthenticationPrincipal TokenUserInfo userInfo) throws JsonProcessingException {
+        TossPaymentResponseDTO confirmDTO = tossService.confirm(requestDTO, userInfo);
+        return ResponseEntity.ok().body(confirmDTO);
     }
 
     @PostMapping("/cancel")
@@ -67,11 +63,7 @@ public class WidgetController {
     public ResponseEntity<?> tossOrder(@AuthenticationPrincipal TokenUserInfo userInfo,
                                        @PathVariable(value = "orderKey") String orderKey) {
         TossPaymentResponseDTO responseDTO = tossService.getOrderInfoByOrderId(orderKey);
-        try {
-            return ResponseEntity.ok().body(responseDTO);
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+        return ResponseEntity.ok().body(responseDTO);
     }
 
     @RequestMapping(value = "/success", method = RequestMethod.GET)

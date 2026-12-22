@@ -1,0 +1,142 @@
+package com.example.HonBam.exception;
+
+import com.example.HonBam.auth.TokenProvider;
+import com.example.HonBam.common.ChatTestFixture;
+import com.example.HonBam.common.TestContainerConfig;
+import com.example.HonBam.userapi.entity.Role;
+import com.example.HonBam.userapi.entity.User;
+import com.example.HonBam.userapi.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import software.amazon.awssdk.core.exception.SdkClientException;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+
+import javax.servlet.Filter;
+import java.nio.charset.StandardCharsets;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+
+/**
+ * 실제 API가 요청 오류와 서버 오류를 구분해 응답하는지 확인한다.
+ * 운영과 같은 보안 설정(WebSecurityConfig)을 쓰려고 test 프로필을 켜지 않는다.
+ */
+class ErrorStatusTest extends TestContainerConfig {
+
+    @MockBean
+    S3Client s3Client;
+    @Autowired
+    WebApplicationContext context;
+    @Autowired
+    @Qualifier("springSecurityFilterChain")
+    Filter securityFilter;
+    @Autowired
+    ChatTestFixture fixture;
+    @Autowired
+    UserRepository userRepository;
+    @Autowired
+    TokenProvider tokenProvider;
+
+    private MockMvc mockMvc;
+    private User user;
+
+    @BeforeEach
+    void setUp() {
+        mockMvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilter).build();
+        user = fixture.createUsers(1).get(0);
+    }
+
+    @Test
+    @DisplayName("로그인이 필요한 피드 조회는 비로그인이면 401, 공개 조회는 200을 응답한다")
+    void requiresLoginForPersonalFeed() throws Exception {
+        for (String path : new String[]{"", "/my", "/1", "/user/someone"}) {
+            assertThat(send(get("/api/sns/feed" + path)).getStatus()).as(path).isEqualTo(401);
+        }
+        assertThat(send(get("/api/sns/feed/explore")).getStatus()).isEqualTo(200);
+        assertThat(send(get("/api/sns/feed/today-shots")).getStatus()).isEqualTo(200);
+        assertThat(send(login(get("/api/sns/feed"))).getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("권한이 없으면 403을 응답한다")
+    void respondsForbiddenWithoutRole() throws Exception {
+        user.changeRole(Role.PREMIUM);
+        userRepository.save(user);
+
+        assertThat(send(login(put("/api/users/paypromote"))).getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    @DisplayName("이미 가입한 이메일이면 400과 안내 문구를 응답한다")
+    void respondsBadRequestForDuplicateEmail() throws Exception {
+        assertResponse(send(signUp(user.getEmail(), null)), 400, "중복된 이메일 입니다.");
+    }
+
+    @Test
+    @DisplayName("프로필 파일이 없으면 400, S3 장애면 500을 응답한다")
+    void separatesMissingProfileFromS3Failure() throws Exception {
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenThrow(NoSuchKeyException.builder().build());
+        assertResponse(send(signUp(UUID.randomUUID() + "@test.com", "profile/none.png")), 400, "프로필 설정 중 오류 발생");
+
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenThrow(SdkClientException.create("s3.internal timeout"));
+        assertResponse(send(signUp(UUID.randomUUID() + "@test.com", "profile/none.png")), 500,
+                "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+    }
+
+    @Test
+    @DisplayName("올리지 않은 파일을 완료 처리하면 400을 응답한다")
+    void respondsBadRequestForMissingUpload() throws Exception {
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenThrow(NoSuchKeyException.builder().build());
+
+        assertResponse(send(login(json(post("/api/upload/complete"),
+                "[{\"fileKey\":\"post/none.png\",\"purpose\":\"POST\"}]"))), 400, "업로드된 파일을 찾을 수 없습니다.");
+    }
+
+    @Test
+    @DisplayName("없는 주문을 승인하면 400을 응답한다")
+    void respondsBadRequestForUnknownOrder() throws Exception {
+        assertResponse(send(login(json(post("/api/tosspay/confirm"),
+                "{\"orderId\":\"none\",\"amount\":9900,\"paymentKey\":\"key\"}"))), 400, "존재하지 않는 주문 번호입니다.");
+    }
+
+    private MockHttpServletRequestBuilder signUp(String email, String profileImageKey) {
+        String profile = profileImageKey == null ? "" : ",\"profileImageKey\":\"" + profileImageKey + "\"";
+        return json(post("/api/users"), "{\"email\":\"" + email
+                + "\",\"password\":\"password1!\",\"userName\":\"테스트\",\"nickname\":\"테스트\"" + profile + "}");
+    }
+
+    private MockHttpServletRequestBuilder json(MockHttpServletRequestBuilder request, String body) {
+        return request.contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private MockHttpServletRequestBuilder login(MockHttpServletRequestBuilder request) {
+        return request.header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenProvider.createAccessToken(user));
+    }
+
+    private MockHttpServletResponse send(MockHttpServletRequestBuilder request) throws Exception {
+        return mockMvc.perform(request).andReturn().getResponse();
+    }
+
+    private static void assertResponse(MockHttpServletResponse response, int status, String body) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(status);
+        assertThat(response.getContentAsString(StandardCharsets.UTF_8)).isEqualTo(body);
+    }
+}

@@ -21,26 +21,13 @@ public class RecipeController {
     // 리스트 가져오기
     @GetMapping
     public ResponseEntity<?> list() {
-        try {
-            List<RecipeDetailResponseDTO> allRecipes = recipeService.getAllRecipes();
-            return ResponseEntity.ok().body(allRecipes);
-        } catch (Exception e) {
-            e.printStackTrace();
-//            log.error("Error fetching recipes", e);
-            return  ResponseEntity.badRequest().body(e.getMessage());
-        }
+        List<RecipeDetailResponseDTO> allRecipes = recipeService.getAllRecipes();
+        return ResponseEntity.ok().body(allRecipes);
     }
 
     @GetMapping("/search")
     public ResponseEntity<?> search(@RequestParam String name) {
-        try {
-            List<RecipeDetailResponseDTO> searchResults = recipeService.searchRecipes(name);
-            return ResponseEntity.ok().body(searchResults);
-        } catch (Exception e) {
-            e.printStackTrace();
-//            log.error("Error searching recipes", e);
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
-
+        List<RecipeDetailResponseDTO> searchResults = recipeService.searchRecipes(name);
+        return ResponseEntity.ok().body(searchResults);
     }
 }

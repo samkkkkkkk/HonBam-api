@@ -1,5 +1,6 @@
 package com.example.HonBam.snsapi.entity;
 
+import com.example.HonBam.exception.BadRequestException;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -44,7 +45,7 @@ public class Comment {
 
     public void editContent(String newContent) {
         if (newContent == null || newContent.trim().isEmpty()) {
-            throw new IllegalArgumentException("댓글 내용은 비어 있을 수 없습니다.");
+            throw new BadRequestException("댓글 내용은 비어 있을 수 없습니다.");
         }
         this.content = newContent.trim();
     }

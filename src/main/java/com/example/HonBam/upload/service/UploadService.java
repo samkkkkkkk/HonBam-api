@@ -1,5 +1,6 @@
 package com.example.HonBam.upload.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.exception.MediaAccessException;
 import com.example.HonBam.upload.dto.UploadCompleteRequest;
 import com.example.HonBam.upload.entity.Media;
@@ -15,6 +16,7 @@ import org.springframework.util.Assert;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -58,12 +60,17 @@ public class UploadService {
             return new VerifiedUpload(fileKey, purpose, null, 0, true);
         }
 
-        HeadObjectResponse head = s3Client.headObject(
-                HeadObjectRequest.builder()
-                        .bucket(bucket)
-                        .key(fileKey)
-                        .build()
-        );
+        HeadObjectResponse head;
+        try {
+            head = s3Client.headObject(
+                    HeadObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(fileKey)
+                            .build()
+            );
+        } catch (NoSuchKeyException e) {
+            throw new BadRequestException("업로드된 파일을 찾을 수 없습니다.");
+        }
         UploadPolicy.validate(purpose, head.contentType(), head.contentLength());
 
         return new VerifiedUpload(fileKey, purpose, head.contentType(), head.contentLength(), false);

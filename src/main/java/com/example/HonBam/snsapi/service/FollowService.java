@@ -1,5 +1,6 @@
 package com.example.HonBam.snsapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.exception.UserNotFoundException;
 import com.example.HonBam.notification.event.FollowerCreatedEvent;
 import com.example.HonBam.snsapi.dto.response.UserFollowResponseDTO;
@@ -37,7 +38,7 @@ public class FollowService {
     // 팔로우 등록
     public void follow(String userId, String targetId) {
         if (userId.equals(targetId)) {
-            throw new IllegalArgumentException("자기 자신은 팔로우할 수 없습니다.");
+            throw new BadRequestException("자기 자신은 팔로우할 수 없습니다.");
         }
 
         // 팔로우 요청자 행 락 획득 (같은 사용자의 팔로우 요청 직렬화)
