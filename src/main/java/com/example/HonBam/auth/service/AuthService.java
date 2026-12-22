@@ -51,6 +51,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final SocialUserService socialUserService;
     private final ExternalProfileImageService externalProfileImageService;
 
 
@@ -91,7 +92,7 @@ public class AuthService {
     }
 
 
-    @Transactional
+    // @Transactional을 붙이지 않는다. (SocialUserService 참고)
     public LoginResult kakaoService(final String code) {
         Map<String, Object> responseData = getKakaoAccessToken(code);
         String kakaoAccessToken = (String) responseData.get("access_token");
@@ -101,19 +102,15 @@ public class AuthService {
         String email = dto.getKakaoAccount().getEmail();
 
         boolean exists = userRepository.existsByEmail(email);
+        User foundUser = socialUserService.findOrCreate(email, () -> dto.toEntity(kakaoAccessToken));
         if (!exists) {
-            User user = userRepository.save(dto.toEntity(kakaoAccessToken));
-
             // 카카오 프로필 이미지 URL 추출
             String kakaoProfileUrl = dto.getKakaoAccount().getProfile().getProfileImageUrl();
 
             if (kakaoProfileUrl != null && !kakaoProfileUrl.isBlank()) {
-                externalProfileImageService.sync(user, kakaoProfileUrl);
+                externalProfileImageService.sync(foundUser, kakaoProfileUrl);
             }
         }
-
-        User foundUser = userRepository.findByEmail(dto.getKakaoAccount().getEmail())
-                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
         String accessToken = tokenProvider.createAccessToken(foundUser);
 

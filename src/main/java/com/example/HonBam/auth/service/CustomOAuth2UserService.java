@@ -7,7 +7,6 @@ import com.example.HonBam.userapi.entity.Role;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -17,21 +16,21 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
 @Service
 @RequiredArgsConstructor
 @Profile("!test")
-@Slf4j
 public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
 
     private final UserRepository userRepository;
+    private final SocialUserService socialUserService;
     private final ExternalProfileImageService externalProfileImageService;
 
+    // @Transactional을 붙이지 않는다. 동시 가입으로 저장에 실패해도 로그인을 이어가야 하고(SocialUserService 참고),
+    // 카카오·네이버의 응답을 기다리는 동안 DB 커넥션을 점유하지 않아야 한다.
     @Override
-    @Transactional
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
         OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate = new DefaultOAuth2UserService();
         OAuth2User oAuth2User = delegate.loadUser(userRequest);
@@ -48,9 +47,9 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         LoginProvider provider = LoginProvider.from(registrationId);
 
         // 이메일 기준 사용자 조회/생성
-        User user = userRepository.findByEmail(profile.getEmail()).orElseGet(() -> {
+        User user = socialUserService.findOrCreate(profile.getEmail(), () -> {
             String dummyPassword = "{noop}" + UUID.randomUUID();
-            User created = User.builder()
+            return User.builder()
                     .email(profile.getEmail())
                     .userName(profile.getName())
                     .nickname(profile.getNickname())
@@ -58,7 +57,6 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                     .loginProvider(provider)
                     .role(Role.COMMON)
                     .build();
-            return userRepository.save(created);
         });
 
         if (user.getLoginProvider() == null) {
