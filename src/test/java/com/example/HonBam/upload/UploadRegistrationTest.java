@@ -1,6 +1,7 @@
 package com.example.HonBam.upload;
 
 import com.example.HonBam.common.TestContainerConfig;
+import com.example.HonBam.exception.MediaAccessException;
 import com.example.HonBam.upload.dto.UploadCompleteRequest;
 import com.example.HonBam.upload.entity.Media;
 import com.example.HonBam.upload.entity.MediaPurpose;
@@ -93,6 +94,27 @@ class UploadRegistrationTest extends TestContainerConfig {
         assertThat(first.getContentType()).isEqualTo("image/png");
         assertThat(first.getFileSize()).isEqualTo(1024L);
         verify(s3Client, times(1)).headObject(any(HeadObjectRequest.class));
+    }
+
+    @Test
+    @DisplayName("다른 사람이 등록한 파일을 완료 처리하면 거부하고, 함께 요청한 파일도 저장하지 않는다")
+    void rejectsFileRegisteredByAnotherUser() {
+        uploadService.completeUpload("owner", List.of(post(imageKey)));
+        String myKey = "test/" + UUID.randomUUID() + ".png";
+
+        assertThatThrownBy(() -> uploadService.completeUpload("other", List.of(post(myKey), post(imageKey))))
+                .isInstanceOf(MediaAccessException.class);
+        assertThat(mediaRepository.existsByFileKey(myKey)).isFalse();
+    }
+
+    @Test
+    @DisplayName("다른 사람이 등록한 파일로는 프로필 이미지를 설정해 가입할 수 없다")
+    void signUpRejectsFileRegisteredByAnotherUser() {
+        uploadService.completeUpload("owner", List.of(post(imageKey)));
+
+        assertThatThrownBy(() -> userService.create(signUpRequest(imageKey)))
+                .hasMessage("프로필 설정 중 오류 발생");
+        assertThat(userRepository.existsByEmail(email)).isFalse();
     }
 
     @Test

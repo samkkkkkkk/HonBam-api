@@ -1,5 +1,6 @@
 package com.example.HonBam.upload.service;
 
+import com.example.HonBam.exception.MediaAccessException;
 import com.example.HonBam.upload.dto.UploadCompleteRequest;
 import com.example.HonBam.upload.entity.Media;
 import com.example.HonBam.upload.entity.MediaPurpose;
@@ -68,10 +69,16 @@ public class UploadService {
         return new VerifiedUpload(fileKey, purpose, head.contentType(), head.contentLength(), false);
     }
 
-    /** 확인을 마친 파일을 저장한다. 이미 등록된 파일이면 저장된 Media를 반환한다. */
+    /** 확인을 마친 파일을 저장한다. 본인이 이미 등록한 파일이면 저장된 Media를 반환하고, 다른 사람의 파일이면 거부한다. */
     @Transactional
     public Media register(String uploaderId, VerifiedUpload upload) {
         return mediaRepository.findByFileKey(upload.getFileKey())
+                .map(media -> {
+                    if (!media.getUploaderId().equals(uploaderId)) {
+                        throw new MediaAccessException("본인이 업로드한 파일만 사용할 수 있습니다.");
+                    }
+                    return media;
+                })
                 .orElseGet(() -> {
                     if (upload.isAlreadyRegistered()) {
                         throw new IllegalStateException("파일 데이터 불일치");
