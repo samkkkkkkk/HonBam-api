@@ -33,6 +33,7 @@ public class User {
 
     private String phoneNumber;
 
+    @ToString.Exclude
     @Column(nullable = false)
     private String password;
 
@@ -53,6 +54,7 @@ public class User {
     @Builder.Default
     private Role role = Role.COMMON; // 유저 권한
 
+    @ToString.Exclude
     private String accessToken; // 카카오 로그인시 발급받는 accessToken을 저장 -> 로그아웃 때 필요
 
     @Enumerated(EnumType.STRING)

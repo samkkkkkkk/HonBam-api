@@ -37,12 +37,6 @@ public interface ChatRoomUserRepository extends JpaRepository<ChatRoomUser, Long
             "WHERE cru.user.id = :userId")
     List<ChatRoomUser> findUserByUserWithParticipants(@Param("userId") String userId);
 
-    @Query("SELECT cru.room FROM ChatRoomUser cru WHERE cru.user.id IN (:userA, :userB) " +
-            "GROUP BY cru.room.id  " +
-            "HAVING COUNT(DISTINCT cru.user.id) = 2")
-    Optional<ChatRoom> findDirectChatRoom(@Param("userA") String userA, @Param("userB") String userB);
-
-
     @Query("SELECT cru FROM ChatRoomUser cru WHERE cru.room = :room AND cru.user.id = :userId")
     Optional<ChatRoomUser> findByRoomAndUser_Id(@Param("room") ChatRoom room, @Param("userId") String userId);
 
@@ -61,14 +55,17 @@ public interface ChatRoomUserRepository extends JpaRepository<ChatRoomUser, Long
     long countUnreadUsersForMessage(@Param("roomId") Long roomId, @Param("messageId") Long messageId, @Param("senderId") String senderId);
 
 
+    // 화면에 보여 줄 메시지만 집계한다 (방 전체를 집계하면 메시지 수에 비례해 느려짐)
     @Query(value = "SELECT m.id AS messageId, COUNT(cu.id) AS unreadCount " +
             "FROM chat_message m " +
             "JOIN chat_room_user cu ON cu.room_id = m.room_id " +
             "WHERE m.room_id = :roomId " +
+            "AND m.id IN (:messageIds) " +
             "AND (cu.last_read_message_id IS NULL OR cu.last_read_message_id < m.id) " +
             "AND cu.user_id != m.sender_id " +
             "GROUP BY m.id", nativeQuery = true)
-    List<UnreadCountProjection> countUnreadUsersForMessages(@Param("roomId") Long roomId);
+    List<UnreadCountProjection> countUnreadUsersForMessages(@Param("roomId") Long roomId,
+                                                            @Param("messageIds") List<Long> messageIds);
 
     @Query(value = "SELECT cru.user_id AS userId, COUNT(m.id) AS unreadCount " +
             "FROM chat_room_user cru " +

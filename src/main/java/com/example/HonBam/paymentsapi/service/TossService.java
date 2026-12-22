@@ -1,8 +1,10 @@
 package com.example.HonBam.paymentsapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.auth.TokenUserInfo;
 import com.example.HonBam.config.TossPaymentsConfig;
 import com.example.HonBam.exception.OrderNotFoundException;
+import com.example.HonBam.exception.PaymentAccessException;
 import com.example.HonBam.exception.SubscriptionNotFoundException;
 import com.example.HonBam.exception.UserNotFoundException;
 import com.example.HonBam.paymentsapi.dto.request.PaymentConfirmReqDTO;
@@ -45,10 +47,11 @@ public class TossService {
     private final SubManagementRepository subManagementRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final SubscriptionInfoRepository subscriptionInfoRepository;
+    private final WebClient.Builder webClientBuilder;
 
     private User findUserByToken(TokenUserInfo userInfo) {
         if (userInfo == null || userInfo.getUserId() == null) {
-            throw new RuntimeException("인증 정보가 유효하지 않습니다.");
+            throw new BadRequestException("인증 정보가 유효하지 않습니다.");
         }
         return userRepository.findById(userInfo.getUserId())
                 .orElseThrow(() -> new UserNotFoundException("회원 조회에 실패했습니다!"));
@@ -75,9 +78,12 @@ public class TossService {
 
         PaidInfo paidInfo;
         PaymentInfo foundPayment = paymentInfoRepository.findPaymentByOrderId(requestDTO.getOrderId());
+        if (foundPayment == null) {
+            throw new OrderNotFoundException("존재하지 않는 주문 번호입니다.");
+        }
 
         if (amount != foundPayment.getAmount() || !orderId.equals(foundPayment.getOrderId())) {
-            throw new IllegalArgumentException("주문 정보가 일치하지 않습니다.");
+            throw new BadRequestException("주문 정보가 일치하지 않습니다.");
         }
 
         TosspaymentRequestDTO tosspaymentRequestDTO = getMapResponseEntity(orderId, paymentKey, amount, authorizations);
@@ -139,7 +145,7 @@ public class TossService {
                 .bodyToMono(TossPaymentResponseDTO.class)
                 .block();
         if (!paidInfo.getOrderId().equals(responseData.getOrderId())) {
-            throw new IllegalArgumentException("잘못된 정보입니다.");
+            throw new BadRequestException("잘못된 정보입니다.");
         }
         log.info("주문 조회: {}", responseData);
         return responseData;
@@ -165,13 +171,18 @@ public class TossService {
         return responseData;
     }
 
-    public TossPaymentResponseDTO cancel(TokenUserInfo userInfo, PaymentConfirmReqDTO reqDTO) throws JsonProcessingException {
+    public TossPaymentResponseDTO cancel(TokenUserInfo userInfo, PaymentConfirmReqDTO reqDTO) {
         User user = findUserByToken(userInfo);
         PaidInfo paidInfo = paidInfoRepository.findByOrderId(reqDTO.getOrderId()).orElseThrow(
                 () -> new OrderNotFoundException("존재하지 않는 주문id입니다.")
         );
+        if (!paidInfo.isOwnedBy(user.getId())) {
+            throw new PaymentAccessException("본인의 결제만 취소할 수 있습니다.");
+        }
+
         String authorizations = getEncodedKey(tossPaymentsConfig.getTossSecretKey());
-        String paymentKey = reqDTO.getPaymentKey();
+        // 요청으로 받은 결제키를 쓰면 다른 사람의 결제가 취소될 수 있으므로 저장된 값을 쓴다.
+        String paymentKey = paidInfo.getPaymentKey();
         String requestURI = "https://api.tosspayments.com/v1/payments/{paymentKey}/cancel";
         log.info("환불요청 보냄");
 
@@ -183,19 +194,19 @@ public class TossService {
             httpHeaders.add("Authorization", authorizations);
         };
 
-        WebClient webClient = WebClient.create();
+        WebClient webClient = webClientBuilder.build();
         TosspaymentRequestDTO requestDTO = webClient.post()
                 .uri(requestURI, paymentKey)
                 .headers(headers)
-                .bodyValue(params.toString())
+                .bodyValue(params)
                 .retrieve()
                 .bodyToMono(TosspaymentRequestDTO.class)
                 .block();
 
-        PaidInfo save = requestDTO.toEntity(user, paidInfo.getPaidId());
-        PaidInfo saved = paidInfoRepository.save(save);
-        log.info("블락: {}", requestDTO);
-        return new TossPaymentResponseDTO(saved);
+        // 새 행을 추가하지 않고 기존 결제의 상태만 바꾼다. (트랜잭션 커밋 시 변경 감지로 반영)
+        paidInfo.changePaymentStatus(requestDTO.getPaymentStatus());
+        log.info("결제 취소 완료: orderId={}, status={}", paidInfo.getOrderId(), paidInfo.getPaymentStatus());
+        return new TossPaymentResponseDTO(paidInfo);
     }
 
     private static String getEncodedKey(String tossSecretKey) {

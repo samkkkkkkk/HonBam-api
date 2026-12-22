@@ -1,5 +1,6 @@
 package com.example.HonBam.chatapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.chatapi.component.ChatEventBroadcaster;
 import com.example.HonBam.chatapi.dto.ChatReadEvent;
 import com.example.HonBam.chatapi.dto.request.CreateRoomRequest;
@@ -52,7 +53,7 @@ public class ChatRoomService {
 
     public ChatRoom findByRoomUuid(String uuid) {
         return chatRoomRepository.findByRoomUuid(uuid)
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 채팅방입니다: " + uuid));
+                .orElseThrow(() -> new ChatRoomNotFoundException("존재하지 않는 채팅방입니다."));
     }
 
     @Transactional
@@ -188,7 +189,7 @@ public class ChatRoomService {
     // 내가 참여중인 방 리스트
     public List<ChatRoomListResponseDTO> roomList(String userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
         List<ChatRoomUser> joinedRooms = chatRoomUserRepository.findUserByUserWithParticipants(userId);
 
@@ -230,36 +231,34 @@ public class ChatRoomService {
 
     // 오픈 채팅방 리스트
     public List<OpenChatRoomResponseDTO> findOpenRooms(String keyword) {
+        String searchKeyword = (keyword == null || keyword.isBlank()) ? null : keyword;
 
-        List<ChatRoom> rooms;
-
-        if (keyword != null && !keyword.isBlank()) {
-            rooms = chatRoomRepository.searchOpenRooms(keyword);
-        } else {
-            rooms = chatRoomRepository.findByOpenTrue();
-        }
-        return rooms.stream()
+        return chatRoomRepository.findOpenRooms(searchKeyword).stream()
                 .map(r -> OpenChatRoomResponseDTO.builder()
                         .roomUuid(r.getRoomUuid())
-                        .name(r.getCustomName())
-                        .participantCount(r.getParticipants().size())
+                        .name(r.getName())
+                        .participantCount(r.getParticipantCount().intValue())
                         .lastMessageTime(r.getLastMessageTime())
-                        .open(r.isOpen())
-                        .allowJoinAll(r.isAllowJoinAll())
+                        .open(r.getOpen())
+                        .allowJoinAll(r.getAllowJoinAll())
                         .build())
                 .collect(Collectors.toList());
     }
 
     @Transactional
     public ChatRoomResponse startDirectChat(String requesterId, String targetUserId) {
-        // 1. 기존 방이 있는지 확인
-        Optional<ChatRoom> existingRoom = chatRoomUserRepository.findDirectChatRoom(requesterId, targetUserId);
-        if (existingRoom.isPresent()) {
-            ChatRoom room = existingRoom.get();
+        if (requesterId.equals(targetUserId)) {
+            throw new ChatRoomAccessException("자기 자신과는 채팅할 수 없습니다.");
+        }
+
+        // 1. 기존 1:1 방이 있는지 확인 (두 사용자 행을 잠가, 동시에 시작해도 방이 하나만 생기게 한다)
+        ChatRoom room = checkDirectRoomExistence(requesterId, targetUserId);
+        if (room != null) {
             return ChatRoomResponse.builder()
                     .roomUuid(room.getRoomUuid())
-                    .name(room.getCustomName())
+                    .name(resolveDisplayName(room, requesterId))
                     .ownerId(room.getOwnerId())
+                    .direct(true)
                     .createdAt(room.getCreatedAt())
                     .build();
         }
@@ -268,12 +267,15 @@ public class ChatRoomService {
         ChatRoom newRoom = ChatRoom.builder()
                 .customName("1:1 Chat")
                 .ownerId(requesterId)
+                .direct(true)
                 .build();
         chatRoomRepository.save(newRoom);
 
         // 3. 참여자 추가
-        User requester = userRepository.findById(requesterId).orElseThrow();
-        User target = userRepository.findById(targetUserId).orElseThrow();
+        User requester = userRepository.findById(requesterId)
+                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
+        User target = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new UserNotFoundException("대상자를 찾을 수 없습니다."));
 
         chatRoomUserRepository.save(ChatRoomUser.builder().room(newRoom).user(requester).build());
         chatRoomUserRepository.save(ChatRoomUser.builder().room(newRoom).user(target).build());
@@ -282,6 +284,7 @@ public class ChatRoomService {
                 .roomUuid(newRoom.getRoomUuid())
                 .ownerId(newRoom.getOwnerId())
                 .name(newRoom.getCustomName())
+                .direct(true)
                 .createdAt(newRoom.getCreatedAt())
                 .build();
     }
@@ -363,7 +366,7 @@ public class ChatRoomService {
         log.info("[JOIN READ] room={}, user={}", roomUuid, userId);
 
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
-                .orElseThrow(() -> new RuntimeException("채팅방을 찾을 수 없습니다."));
+                .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
 
         // 마지막 메시지 가져오기
         ChatMessage lastMessage = chatMessageRepository
@@ -377,7 +380,7 @@ public class ChatRoomService {
         }
 
         User reader = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("읽음 처리 대상자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new UserNotFoundException("읽음 처리 대상자를 찾을 수 없습니다."));
 
         // 마지막 메시지를 읽은 것으로 표시
         chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, lastMessage.getId());
@@ -390,10 +393,10 @@ public class ChatRoomService {
     public void markMessageAsRead(String roomUuid, String userId, Long messageId) {
 
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
-                .orElseThrow(() -> new RuntimeException("채팅방을 찾을 수 없습니다."));
+                .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
 
         ChatMessage message = chatMessageRepository.findById(messageId)
-                .orElseThrow(() -> new RuntimeException("메시지를 찾을 수 없습니다."));
+                .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
 
         if (message.getSenderId().equals(userId)) {
             log.debug("본인 메시지는 읽음 처리가 필요 없습니다. 받은 메시지Id={}", messageId);
@@ -401,7 +404,7 @@ public class ChatRoomService {
         }
 
         User reader = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("읽음 처리 대상 사용자를 찾을 수 없습니다."));
+                .orElseThrow(() -> new UserNotFoundException("읽음 처리 대상 사용자를 찾을 수 없습니다."));
 
         // lastReadMessageId 갱신
         chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, messageId);
@@ -444,7 +447,7 @@ public class ChatRoomService {
 
         // 읽지 않은 인원 수 계산
         ChatMessage lastMessage = chatMessageRepository.findById(lastMessageId)
-                .orElseThrow(() -> new RuntimeException("메시지를 찾을 수 없습니다."));
+                .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
         long unreadCount = chatRoomUserRepository.countUnreadUsersForMessage(
                 room.getId(), lastMessageId, lastMessage.getSenderId());
 

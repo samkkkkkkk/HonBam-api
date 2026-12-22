@@ -3,6 +3,8 @@ package com.example.HonBam.userapi.repository;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.entity.UserProfileMedia;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
 import java.util.List;
@@ -13,5 +15,7 @@ public interface UserProfileMediaRepository extends JpaRepository<UserProfileMed
 
     Optional<UserProfileMedia> findByUser(User user);
 
-    List<UserProfileMedia> findByUser_IdIn(Collection<String> userIds);
+    // 프로필 이미지 키를 바로 사용하므로 media까지 한 번에 조회 (N+1 방지)
+    @Query("SELECT pm FROM UserProfileMedia pm JOIN FETCH pm.media WHERE pm.user.id IN :userIds")
+    List<UserProfileMedia> findByUser_IdIn(@Param("userIds") Collection<String> userIds);
 }

@@ -55,4 +55,12 @@ public class PaidInfo {
     @JoinColumn(name = "user_id")
     User user;
 
+    public boolean isOwnedBy(String userId) {
+        return user != null && user.getId().equals(userId);
+    }
+
+    public void changePaymentStatus(String paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
+
 }

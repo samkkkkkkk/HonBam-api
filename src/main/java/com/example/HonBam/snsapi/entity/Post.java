@@ -10,7 +10,17 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "sns_post")
+@Table(
+        name = "sns_post",
+        indexes = {
+                @Index(name = "idx_sns_post_author_created",
+                        columnList = "author_id, created_at"),
+                @Index(name = "idx_sns_post_created",
+                        columnList = "created_at"),
+                @Index(name = "idx_sns_post_like_count",
+                        columnList = "like_count")
+        }
+)
 @Getter
 @ToString
 @EqualsAndHashCode

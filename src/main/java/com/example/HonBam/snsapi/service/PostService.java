@@ -1,5 +1,6 @@
 package com.example.HonBam.snsapi.service;
 
+import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.exception.CustomUnauthorizedException;
 import com.example.HonBam.exception.PostNotFoundException;
 import com.example.HonBam.exception.UserNotFoundException;
@@ -141,7 +142,7 @@ public class PostService {
             for (Long mediaId : requestDTO.getMediaIds()) {
 
                 Media media = mediaRepository.findById(mediaId)
-                        .orElseThrow(() -> new IllegalArgumentException("Media not found: " + mediaId));
+                        .orElseThrow(() -> new BadRequestException("존재하지 않는 첨부 파일이 포함되어 있습니다."));
 
                 // 소유자 검증
                 if (!media.getUploaderId().equals(userId)) {
@@ -213,7 +214,7 @@ public class PostService {
             int order = 0;
             for (Long mediaId : requestDTO.getMediaIds()) {
                 Media media = mediaRepository.findById(mediaId)
-                        .orElseThrow(() -> new IllegalArgumentException("Media not found: " + mediaId));
+                        .orElseThrow(() -> new BadRequestException("존재하지 않는 첨부 파일이 포함되어 있습니다."));
 
                 if (!media.getUploaderId().equals(userId)) {
                     throw new CustomUnauthorizedException("본인의 미디어만 사용할 수 있습니다.");
@@ -259,7 +260,7 @@ public class PostService {
                 .orElseThrow(() -> new PostNotFoundException("게시물을 찾을 수 없습니다."));
 
         if (!post.getAuthorId().equals(userId)) {
-            throw new SecurityException("본인의 게시글만 삭제할 수 있습니다.");
+            throw new CustomUnauthorizedException("본인의 게시글만 삭제할 수 있습니다.");
         }
 
         postRepository.delete(post);
@@ -315,7 +316,7 @@ public class PostService {
                     boolean liked = likedPostIds.contains(post.getId());
                     String profileKey = profileKeyMap.get(author.getId());
                     String profileUrl = (profileKey != null)
-                            ? presignedUrlService.generatePresignedGetUrl(profileKey)
+                            ? presignedUrlService.resolveProfileImageUrl(profileKey)
                             : null;
                     return convertToDTO(post, author, liked, profileUrl);
                 })
@@ -419,7 +420,7 @@ public class PostService {
 
                     String profileKey = profileKeyMap.get(author.getId());
                     String profileUrl = (profileKey != null)
-                            ? presignedUrlService.generatePresignedGetUrl(profileKey)
+                            ? presignedUrlService.resolveProfileImageUrl(profileKey)
                             : null;
 
                     return buildTodayShotDTO(post, author, profileUrl);
@@ -430,7 +431,7 @@ public class PostService {
 
     private String resolveAuthorProfileUrl(User author) {
         return userProfileMediaRepository.findByUser(author)
-                .map(u -> presignedUrlService.generatePresignedGetUrl(u.getMedia().getFileKey()))
+                .map(u -> presignedUrlService.resolveProfileImageUrl(u.getMedia().getFileKey()))
                 .orElse(null);
     }
 

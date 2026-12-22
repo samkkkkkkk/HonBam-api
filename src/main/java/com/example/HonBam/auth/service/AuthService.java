@@ -8,15 +8,10 @@ import com.example.HonBam.config.AuthProperties;
 import com.example.HonBam.exception.InvalidPasswordException;
 import com.example.HonBam.exception.InvalidRefreshTokenException;
 import com.example.HonBam.exception.UserNotFoundException;
-import com.example.HonBam.upload.entity.Media;
-import com.example.HonBam.upload.entity.MediaPurpose;
-import com.example.HonBam.upload.repository.MediaRepository;
 import com.example.HonBam.auth.dto.request.LoginRequestDTO;
 import com.example.HonBam.auth.dto.response.KakaoUserDTO;
 import com.example.HonBam.auth.dto.response.RefreshResponseDTO;
 import com.example.HonBam.userapi.entity.User;
-import com.example.HonBam.userapi.entity.UserProfileMedia;
-import com.example.HonBam.userapi.repository.UserProfileMediaRepository;
 import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,8 +51,8 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
-    private final MediaRepository mediaRepository;
-    private final UserProfileMediaRepository userProfileMediaRepository;
+    private final SocialUserService socialUserService;
+    private final ExternalProfileImageService externalProfileImageService;
 
 
 
@@ -97,7 +92,7 @@ public class AuthService {
     }
 
 
-    @Transactional
+    // @Transactional을 붙이지 않는다. (SocialUserService 참고)
     public LoginResult kakaoService(final String code) {
         Map<String, Object> responseData = getKakaoAccessToken(code);
         String kakaoAccessToken = (String) responseData.get("access_token");
@@ -107,19 +102,15 @@ public class AuthService {
         String email = dto.getKakaoAccount().getEmail();
 
         boolean exists = userRepository.existsByEmail(email);
+        User foundUser = socialUserService.findOrCreate(email, () -> dto.toEntity(kakaoAccessToken));
         if (!exists) {
-            User user = userRepository.save(dto.toEntity(kakaoAccessToken));
-
             // 카카오 프로필 이미지 URL 추출
             String kakaoProfileUrl = dto.getKakaoAccount().getProfile().getProfileImageUrl();
 
             if (kakaoProfileUrl != null && !kakaoProfileUrl.isBlank()) {
-                saveKakaoProfileImage(user, kakaoProfileUrl);
+                externalProfileImageService.sync(foundUser, kakaoProfileUrl);
             }
         }
-
-        User foundUser = userRepository.findByEmail(dto.getKakaoAccount().getEmail())
-                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
         String accessToken = tokenProvider.createAccessToken(foundUser);
 
@@ -141,31 +132,6 @@ public class AuthService {
                 .set("refresh:" + refreshHash, foundUser.getId(), authProperties.getToken().getRefreshExpireDuration());
 
         return new LoginResult(accessToken, refresh);
-    }
-
-    private void saveKakaoProfileImage(User user, String kakaoProfileUrl) {
-        try {
-            // 1. Media 엔티티 생성 (S3 관련 로직 생략하고 URL만 저장)
-            Media media = Media.builder()
-                    .fileKey(kakaoProfileUrl) // 키 대신 전체 URL 저장
-                    .contentType("IMAGE")       // 카카오는 보통 이미지
-                    .mediaPurpose(MediaPurpose.PROFILE)
-                    .build();
-
-            // 2. Media 저장
-            Media savedMedia = mediaRepository.save(media);
-
-            // 3. UserProfileMedia 연결
-            UserProfileMedia userProfileMedia = UserProfileMedia.builder()
-                    .user(user)
-                    .media(savedMedia)
-                    .build();
-
-            userProfileMediaRepository.save(userProfileMedia);
-
-        } catch (Exception e) {
-            log.warn("카카오 프로필 이미지 저장 실패 (로그인은 진행): {}", e.getMessage());
-        }
     }
 
     private KakaoUserDTO getKakaoUserInfo(String accessToken) {
@@ -280,15 +246,6 @@ public class AuthService {
 
         return new RefreshResponseDTO(newAccess, refreshToken);
 
-    }
-
-    public boolean isDuplicate(String target, String value) {
-        if (target.equals("userId")) {
-            return userRepository.existsByNickname(value);
-        } else if (target.equals("email")) {
-            return userRepository.existsByEmail(value);
-        }
-        return false;
     }
 
     @Transactional

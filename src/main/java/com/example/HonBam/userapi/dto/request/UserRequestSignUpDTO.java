@@ -23,6 +23,7 @@ public class UserRequestSignUpDTO {
 
     @NotBlank
     @Size(min = 8, max = 20)
+    @ToString.Exclude
     private String password;
 
     @NotBlank

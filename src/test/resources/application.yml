@@ -1,0 +1,117 @@
+# 테스트 전용 설정.
+# 같은 이름의 src/main/resources/application.yml을 클래스패스에서 가리므로,
+# 테스트는 로컬 개발 DB 주소와 실제 API 키를 읽을 수 없다. 아래 키는 모두 가짜 값이다.
+#
+# DB·Redis 주소는 TestContainerConfig가 컨테이너 주소로 덮어쓴다.
+# 상속하지 않은 테스트는 아래 주소로 연결하지 못하고 실패한다(의도된 동작).
+
+spring:
+  datasource:
+    url: jdbc:mysql://testcontainers-required.invalid:3306/none
+    username: none
+    password: none
+    hikari:
+      # 4% 성공률을 기록했던 당시 테스트 환경과 같은 값 (에러기록/chat/lastMessage저장.md)
+      maximum-pool-size: 50
+      minimum-idle: 10
+      connection-timeout: 30000
+  jpa:
+    hibernate:
+      ddl-auto: update
+  data:
+    redis:
+      host: testcontainers-required.invalid
+      port: 6379
+  security:
+    oauth2:
+      client:
+        registration:
+          kakao:
+            client-id: test
+            client-secret: test
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_post
+            redirect-uri: "{baseUrl}/login/oauth2/code/kakao"
+          naver:
+            client-id: test
+            client-secret: test
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/naver"
+        provider:
+          kakao:
+            authorization-uri: http://localhost/oauth/authorize
+            token-uri: http://localhost/oauth/token
+            user-info-uri: http://localhost/user
+            user-name-attribute: id
+          naver:
+            authorization-uri: http://localhost/oauth/authorize
+            token-uri: http://localhost/oauth/token
+            user-info-uri: http://localhost/user
+            user-name-attribute: response
+
+jwt:
+  # "honbam-test-only-..." 64바이트를 Base64로 인코딩한 테스트 전용 값
+  secret: aG9uYmFtLXRlc3Qtb25seS1ob25iYW0tdGVzdC1vbmx5LWhvbmJhbS10ZXN0LW9ubHktaG9uYmFtLXRlc3Qtb25seQ==
+
+auth:
+  token:
+    access-expire-minutes: 30
+    refresh-expire-days: 14
+  cookie:
+    access:
+      max-age-minutes: 30
+      http-only: true
+      secure: false
+      same-site: Lax
+      path: /
+    refresh:
+      max-age-days: 14
+      http-only: true
+      secure: false
+      same-site: Lax
+      path: /
+
+app:
+  oauth2:
+    redirect:
+      success: http://localhost:3000/oauth2/success
+      failure: http://localhost:3000/oauth2/failure
+  rabbitmq:
+    stomp:
+      host: localhost
+      port: 61613
+      username: test
+      password: test
+      virtual-host: /
+
+kakao:
+  client_id: test
+  client_secret: test
+  redirect_url: http://localhost:3000/oauth/redirected/HonBam
+
+aws:
+  s3:
+    access-key: test
+    secret-key: test
+    region: ap-northeast-2
+    bucket: test
+
+payment:
+  toss:
+    test_client_api_key: test
+    test_secret_api_key: test
+    success_url: http://localhost:3000/success
+    fail_url: http://localhost:3000/fail
+
+upload:
+  path: build/test-upload
+
+# 측정값에 SQL 로그 출력 시간이 섞이지 않도록 p6spy를 끈다
+decorator:
+  datasource:
+    enabled: false
+
+logging:
+  level:
+    root: warn
+    com.example.HonBam: warn

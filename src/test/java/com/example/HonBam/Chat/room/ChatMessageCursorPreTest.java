@@ -7,12 +7,14 @@ import com.example.HonBam.chatapi.entity.MessageType;
 import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomRepository;
 import com.example.HonBam.chatapi.service.ChatMessageService;
+import com.example.HonBam.common.ChatTestFixture;
+import com.example.HonBam.common.TestContainerConfig;
 import com.example.HonBam.upload.service.PresignedUrlService;
+import com.example.HonBam.userapi.entity.User;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.context.ActiveProfiles;
@@ -28,9 +30,8 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest
 @ActiveProfiles("test")
-public class ChatMessageCursorPreTest {
+public class ChatMessageCursorPreTest extends TestContainerConfig {
 
     @Autowired
     ChatMessageService chatMessageService;
@@ -46,21 +47,17 @@ public class ChatMessageCursorPreTest {
     @MockBean
     ApplicationEventPublisher eventPublisher;
 
+    @Autowired
+    ChatTestFixture fixture;
+
     private ChatRoom room;
+    private User sender;
 
     @BeforeEach
     void setUp() {
-        chatMessageRepository.deleteAll();
-        chatRoomRepository.deleteAll();
-
-        room = ChatRoom.builder()
-                .ownerId("owner1")
-                .customName("load-test-room")
-                .direct(false)
-                .open(false)
-                .allowJoinAll(false)
-                .build();
-        chatRoomRepository.save(room);
+        List<User> users = fixture.createUsers(2);
+        sender = users.get(0);
+        room = fixture.createRoom(users);
     }
 
     @Test
@@ -94,7 +91,7 @@ public class ChatMessageCursorPreTest {
                                 .build();
 
                         long begin = System.nanoTime();
-                        chatMessageService.saveMessage(req, "userA", "홍길동");
+                        chatMessageService.saveMessage(req, sender.getId(), sender.getUserName());
                         long end = System.nanoTime();
                         long millis = TimeUnit.NANOSECONDS.toMillis(end - begin);
 
