@@ -8,23 +8,17 @@
 ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-569A31?style=flat-square)
 
-개인 프로젝트 · 1인 개발 · 2024.11 ~ 2026.12 · [프론트엔드 저장소](https://github.com/samkkkkkkk/HonBamProject)
-
-> **현재 상태:** 로컬 환경에서 실행할 수 있으며, 공개 데모는 운영하지 않습니다. 실시간 채팅은 서버 한 대를 기준으로 동작합니다.
-
-<!--
-화면 자료: 아래 파일을 추가한 뒤 이 주석을 해제합니다.
+[프론트엔드 저장소](https://github.com/samkkkkkkk/HonBamProject)
 
 ## 화면
 
-| 실시간 채팅 | SNS 피드 |
-|---|---|
-| ![실시간 채팅](assets/readme/chat.gif) | ![SNS 피드](assets/readme/feed.png) |
+**실시간 채팅**
 
-| 칵테일 레시피 | 구독 결제 |
-|---|---|
-| ![칵테일 레시피](assets/readme/recipe.png) | ![구독 결제](assets/readme/payment.png) |
--->
+![두 사용자가 메시지를 주고받고, 읽으면 안 읽음 표시가 사라지는 화면](assets/readme/chat.gif)
+
+| SNS 피드 | 칵테일 레시피 | 구독 결제 |
+|---|---|---|
+| ![팔로우한 사람의 게시물이 보이는 피드](assets/readme/feed.png) | ![드라이마티니 레시피 상세](assets/readme/recipe.png) | ![구독 기간과 결제 방법을 고르는 화면](assets/readme/payment.png) |
 
 ---
 
@@ -38,8 +32,7 @@
 | 채팅방 UPDATE만 `REQUIRES_NEW`로 분리 | 0 / 100 | Lock wait timeout (1205) |
 | **메시지 INSERT를 먼저 커밋한 뒤 채팅방 UPDATE** | **100 / 100** | 교착 없음 |
 
-- 6건과 100건은 당시 커밋을 스레드 20개로 20회씩 다시 측정한 중앙값입니다(6건은 5~7건 범위). 0건은 개발 당시의 기록입니다.
-- 세 구조의 락 동작은 [`ChatRoomLockEvidenceTest`](src/test/java/com/example/HonBam/Chat/room/ChatRoomLockEvidenceTest.java)로 언제든 재현할 수 있습니다. MySQL 8.0 컨테이너에서 실행 순서를 고정하고 `performance_schema`의 락 정보를 확인합니다.
+- 6건과 100건은 당시 커밋을 스레드 20개로 20회씩 다시 측정한 중앙값입니다
 
 이후 같은 조건에서 전후를 측정하며 응답 시간도 줄였습니다.
 
@@ -59,7 +52,7 @@
 
 **WebSocket은 1회용 티켓으로 인증합니다.** 토큰이 HttpOnly 쿠키에 있어 JavaScript가 STOMP 헤더에 담을 수 없습니다. 그래서 쿠키로 인증하는 REST API에서 30초짜리 티켓을 발급하고, 연결할 때 Redis `GETDEL`로 조회와 폐기를 한 번에 처리합니다. 구독할 때는 채팅방 참여자인지, 본인 채널인지 다시 확인합니다.
 
-→ [`StompAuthInterceptor`](src/main/java/com/example/HonBam/interceptor/StompAuthInterceptor.java) · [`WsTicketController`](src/main/java/com/example/HonBam/chatapi/api/WsTicketController.java)
+→ [`StompAuthInterceptor`](src/main/java/com/example/HonBam/interceptor/StompAuthInterceptor.java) · [`WsTicketController`](src/main/java/com/example/HonBam/chatapi/api/WsTicketController.java) · [연결 흐름](docs/diagrams/sequence-ws-connect.png)
 
 **메시지 저장만 동기로 처리하고, 나머지는 커밋 이후로 미룹니다.** 안 읽은 수 집계, 브로드캐스트, 알림, 채팅방 갱신은 `@TransactionalEventListener(AFTER_COMMIT)`와 `@Async`로 실행합니다. 채팅방 UPDATE는 락을 쥐는 시간을 줄이기 위해 맨 마지막에 실행하고, 조건부 UPDATE를 써서 작업 순서가 뒤바뀌어도 마지막 메시지가 과거로 돌아가지 않습니다.
 
@@ -67,7 +60,7 @@
 
 **Refresh Token은 한 번만 쓸 수 있습니다.** 원문 대신 SHA-256 해시만 저장하고, 재발급할 때 토큰 행을 잠가 같은 토큰이 동시에 쓰이는 것을 막습니다. 같은 토큰으로 20건을 동시에 요청하면 1건만 성공합니다. 이 잠금이 다른 사용자의 행까지 번지지 않도록 토큰 해시에 인덱스를 두었습니다. Redis에 키가 없으면 바로 거부하고, Redis에 장애가 났을 때만 DB로 검증합니다.
 
-→ [`AuthService`](src/main/java/com/example/HonBam/auth/service/AuthService.java) · [`RefreshTokenRepository`](src/main/java/com/example/HonBam/auth/repository/RefreshTokenRepository.java)
+→ [`AuthService`](src/main/java/com/example/HonBam/auth/service/AuthService.java) · [`RefreshTokenRepository`](src/main/java/com/example/HonBam/auth/repository/RefreshTokenRepository.java) · [재발급 흐름](docs/diagrams/sequence-token-refresh.png)
 
 **좋아요와 팔로우의 중복 요청은 행 잠금으로 순서대로 처리합니다.** 좋아요는 게시글 행, 팔로우는 요청자 행을 잠근 뒤 중복을 확인합니다. 같은 사용자의 좋아요 20건이 동시에 들어올 때 95%였던 오류율이 0%가 됐습니다.
 
@@ -83,38 +76,13 @@
 
 ## 아키텍처
 
-```mermaid
-flowchart LR
-    C["웹 클라이언트<br/>React · Vite"]
+![HonBam 전체 구조](docs/diagrams/architecture-overview.png)
 
-    subgraph APP["Spring Boot API 서버"]
-        REST["REST API<br/>Spring Security · JWT"]
-        WS["STOMP / SockJS<br/>내장 Simple Broker"]
-        ASYNC["커밋 이후 비동기 처리<br/>전용 스레드 풀"]
-    end
-
-    DB[("MySQL 8.0")]
-    R[("Redis")]
-    S3[("AWS S3")]
-    EXT["Kakao · Naver 로그인<br/>Toss Payments"]
-
-    C <-->|"HTTP · HttpOnly 쿠키"| REST
-    C <-->|"WebSocket · 1회용 티켓"| WS
-    C <-->|"Presigned URL 업로드 · 조회"| S3
-    REST --> DB
-    REST -->|"Refresh Token · WS 티켓"| R
-    REST -->|"업로드 확인"| S3
-    REST <--> EXT
-    WS -->|"메시지 저장"| DB
-    WS -->|"티켓 확인 · 폐기"| R
-    WS -.->|"커밋 후 이벤트"| ASYNC
-    ASYNC -->|"채팅방 갱신"| DB
-    ASYNC -->|"메시지 브로드캐스트"| WS
-    ASYNC -->|"알림 발행"| R
-    R -->|"알림 구독"| WS
-```
+실선은 동기 호출, 점선은 비동기 메시지입니다.
 
 Redis Pub/Sub은 알림 전달에 사용합니다. 채팅 메시지는 Spring 내장 브로커로 전달합니다.
+
+→ [채팅 · 인증 흐름](docs/diagrams/README.md)
 
 ---
 
@@ -124,13 +92,12 @@ Redis Pub/Sub은 알림 전달에 사용합니다. 채팅 메시지는 Spring �
 |---|---|---|
 | 인증 | 이메일 로그인, Kakao · Naver OAuth2, 토큰 재발급 | `auth` |
 | 사용자 | 회원가입, 중복 확인, 프로필 | `userapi` |
-| 채팅 | 1:1 · 그룹 · 오픈 채팅, 파일 전송, 커서 페이징, 안 읽은 수와 읽음 상태 | `chatapi` |
+| 채팅 | 1:1 · 그룹 · 오픈 채팅, 초대할 사람 검색, 파일 전송, 커서 페이징, 안 읽은 수와 읽음 상태 | `chatapi` |
 | SNS | 게시물, 댓글 · 대댓글, 좋아요, 팔로우, 오늘의 인증샷 | `snsapi` |
 | 레시피 | 칵테일 레시피 조회 · 검색 | `recipeapi` |
-| 결제 | Toss Payments 구독 결제 | `paymentsapi` |
+| 결제 | Toss Payments 구독 결제, 가상계좌 입금 확인 | `paymentsapi` |
 | 알림 | 채팅 · 좋아요 · 팔로우 실시간 알림 | `notification` |
 | 미디어 | Presigned URL 발급, 업로드 확인 | `upload` |
-| 문의 게시판 | 게시글과 댓글 | `freeboardapi` |
 
 서버를 실행하면 Swagger UI에서 전체 API를 볼 수 있습니다.
 
@@ -300,6 +267,16 @@ openssl rand -base64 64 | tr -d '\n'
 
 http://localhost:8181/swagger-ui/index.html 이 열리면 정상입니다. 화면까지 함께 보려면 [프론트엔드](https://github.com/samkkkkkkk/HonBamProject)를 실행하세요.
 
+구독권은 초기 데이터에 없습니다. 결제 화면에 상품을 표시하려면 서버를 한 번 실행해 테이블을 만든 뒤 등록합니다.
+
+```bash
+docker compose exec -T mysql sh -c \
+  'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" --default-character-set=utf8mb4 "$MYSQL_DATABASE"' <<'SQL'
+INSERT INTO hb_subscription (period, price, order_name)
+VALUES (30, 10000, '1개월 구독권'), (180, 50000, '6개월 구독권'), (365, 90000, '1년 구독권');
+SQL
+```
+
 ---
 
 ## 테스트
@@ -364,6 +341,12 @@ JAR만 빌드하려면 `./gradlew build -x test`를 사용하세요.
 4. 참여자 50명 기준으로 요청당 쿼리는 55회에서 3회로 줄었지만, 동시 요청의 p95는 399ms에서 361ms로 거의 줄지 않았습니다. 비동기 핸들러가 채팅방을 먼저 UPDATE하고 트랜잭션이 끝날 때까지 X 락을 쥐어, 다음 메시지의 INSERT가 기다렸기 때문입니다. UPDATE를 핸들러의 마지막으로 옮겨 p95를 75ms로 줄였습니다.
 5. 비동기 큐가 가득 차면 요청 스레드가 후처리를 대신 실행했는데, 이미 커밋된 트랜잭션에 참여하면서 실패해 알림이 유실됐습니다. `REQUIRES_NEW`는 커넥션 풀이 10개일 때 커넥션을 쥔 채 하나를 더 기다리다 30초간 멈춰서 제외했습니다. 큐 크기 제한을 없애 작업이 거부되지 않게 했습니다.
 
+**현재 구조**
+
+![채팅 메시지 전송 순서](docs/diagrams/sequence-chat-send.png)
+
+회색 막대가 트랜잭션 범위입니다. 메시지를 먼저 커밋하고, `chat_room` UPDATE는 비동기 트랜잭션의 맨 마지막에 실행합니다.
+
 </details>
 
 <details>
@@ -388,14 +371,6 @@ JAR만 빌드하려면 `./gradlew build -x test`를 사용하세요.
 
 **해결**
 
-핸들러에 트랜잭션을 적용하고, `ChatMedia`와 `Media`를 fetch join으로 함께 조회합니다. 트랜잭션이 길어지면서 생긴 채팅방 락 대기는 1번의 4단계에서 해결했습니다. 다만 후처리 전체가 한 트랜잭션에 들어가 DB 커넥션을 더 오래 점유하므로, 조회 구간만 트랜잭션으로 좁히는 개선이 남아 있습니다. → [`ChatMediaRepository`](src/main/java/com/example/HonBam/chatapi/repository/ChatMediaRepository.java)
+핸들러에 트랜잭션을 적용하고, `ChatMedia`와 `Media`를 fetch join으로 함께 조회합니다. 트랜잭션이 길어지면서 생긴 채팅방 락 대기는 1번의 4단계에서 해결했습니다.
 
 </details>
-
----
-
-## 한계와 다음 단계
-
-- **후처리 유실 가능성:** 밀린 후처리는 메모리에만 있어, 서버가 종료되면 이미 저장된 메시지의 브로드캐스트와 알림이 유실될 수 있습니다. Transactional Outbox 패턴을 검토하고 있습니다.
-- **다중 서버 채팅:** 채팅 메시지는 서버 안의 내장 브로커로만 전달됩니다. 서버를 늘리려면 외부 메시지 브로커나 Redis Pub/Sub으로 메시지를 공유해야 합니다.
-- **결제 트랜잭션:** Toss 승인 API 호출이 DB 트랜잭션 안에 있습니다. 호출과 저장을 분리하는 작업은 [`refactor/payment`](https://github.com/samkkkkkkk/HonBam-api/tree/refactor/payment) 브랜치에 있으며 아직 병합하지 않았습니다.
