@@ -2,7 +2,6 @@ package com.example.HonBam.userapi.service;
 
 import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.exception.MediaAccessException;
-import com.example.HonBam.auth.TokenProvider;
 import com.example.HonBam.exception.DuplicateEmailException;
 import com.example.HonBam.exception.UserNotFoundException;
 import com.example.HonBam.upload.entity.Media;
@@ -11,10 +10,8 @@ import com.example.HonBam.upload.service.PresignedUrlService;
 import com.example.HonBam.upload.service.UploadService;
 import com.example.HonBam.upload.service.VerifiedUpload;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
-import com.example.HonBam.auth.dto.response.LoginResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserSignUpResponseDTO;
-import com.example.HonBam.userapi.entity.Role;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.entity.UserProfileMedia;
 import com.example.HonBam.userapi.repository.UserProfileMediaRepository;
@@ -34,7 +31,6 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final TokenProvider tokenProvider;
     private final UploadService uploadService;
     private final UserProfileMediaRepository userProfileMediaRepository;
     private final PresignedUrlService presignedUrlService;
@@ -133,17 +129,6 @@ public class UserService {
         }
         // false를 반환하면 검사하지 않은 값이 "사용 가능"으로 보인다
         throw new BadRequestException("지원하지 않는 중복 검사 항목입니다.");
-    }
-
-
-    @Transactional
-    public LoginResponseDTO promoteToPayPremium(String userId) {
-        User foundUser = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
-        foundUser.changeRole(Role.PREMIUM);
-        User saved = userRepository.save(foundUser);
-        String token = tokenProvider.createAccessToken(saved);
-        return new LoginResponseDTO(saved);
     }
 
 

@@ -101,12 +101,11 @@ class ErrorStatusTest extends TestContainerConfig {
     }
 
     @Test
-    @DisplayName("권한이 없으면 403을 응답한다")
-    void respondsForbiddenWithoutRole() throws Exception {
-        user.changeRole(Role.PREMIUM);
-        userRepository.save(user);
+    @DisplayName("결제하지 않은 회원은 요청만으로 프리미엄이 될 수 없다")
+    void cannotPromoteWithoutPayment() throws Exception {
+        assertThat(send(login(put("/api/users/paypromote"))).getStatus()).isNotEqualTo(200);
 
-        assertThat(send(login(put("/api/users/paypromote"))).getStatus()).isEqualTo(403);
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getRole()).isEqualTo(Role.COMMON);
     }
 
     @Test

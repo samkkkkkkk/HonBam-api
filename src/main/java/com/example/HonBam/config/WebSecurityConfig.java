@@ -113,7 +113,6 @@ public class WebSecurityConfig {
                         .antMatchers("/ws-chat/**", "/chat/**", "/redis/**", "/chatRooms/**", "/topic/**", "/app/**").permitAll()
 
                         // auth 추가 기능
-                        .antMatchers("/api/users/paypromote").authenticated()
                         .antMatchers("/api/users/profile-image").authenticated()
                         .antMatchers("/api/users/profile-s3").authenticated()
                         .antMatchers("/api/users/userinfo").authenticated()
