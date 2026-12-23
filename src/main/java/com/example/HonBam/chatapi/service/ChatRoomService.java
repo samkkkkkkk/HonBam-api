@@ -211,6 +211,8 @@ public class ChatRoomService {
                     return ChatRoomListResponseDTO.builder()
                             .roomUuid(room.getRoomUuid())
                             .customName(room.getCustomName())
+                            .name(resolveDisplayName(room, userId))
+                            .participantCount(room.getParticipants().size())
                             .ownerId(room.getOwnerId())
                             .open(room.isOpen())
                             .direct(room.isDirect())
@@ -265,7 +267,6 @@ public class ChatRoomService {
 
         // 2. 새로운 채팅방 생성
         ChatRoom newRoom = ChatRoom.builder()
-                .customName("1:1 Chat")
                 .ownerId(requesterId)
                 .direct(true)
                 .build();
@@ -283,7 +284,7 @@ public class ChatRoomService {
         return ChatRoomResponse.builder()
                 .roomUuid(newRoom.getRoomUuid())
                 .ownerId(newRoom.getOwnerId())
-                .name(newRoom.getCustomName())
+                .name(target.getNickname())
                 .direct(true)
                 .createdAt(newRoom.getCreatedAt())
                 .build();
@@ -319,7 +320,9 @@ public class ChatRoomService {
     // 채팅방 이름 가공 메서드
     private String resolveDisplayName(ChatRoom room, String requesterId) {
         // 사용자가 지정한 이름이 있으면 그 이름을 우선 사용
-        if (room.getCustomName() != null && !room.getCustomName().isBlank()) {
+        // ("1:1 Chat"은 예전에 1:1 방을 만들 때 자동으로 넣던 값이라 이름으로 보지 않는다)
+        if (room.getCustomName() != null && !room.getCustomName().isBlank()
+                && !"1:1 Chat".equals(room.getCustomName())) {
             return room.getCustomName();
         }
 
