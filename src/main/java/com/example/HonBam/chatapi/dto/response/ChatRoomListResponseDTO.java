@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
 public class ChatRoomListResponseDTO {
     private String roomUuid;
     private String customName;
+    private String name; // 화면에 보여 줄 이름. 정한 이름이 없으면 상대방 닉네임
+    private int participantCount;
     private String ownerId;
     private String lastMessage;
     private LocalDateTime lastMessageTime;

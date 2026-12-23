@@ -3,10 +3,12 @@ package com.example.HonBam.chatapi.api;
 import com.example.HonBam.auth.TokenUserInfo;
 import com.example.HonBam.chatapi.dto.request.CreateRoomRequest;
 import com.example.HonBam.chatapi.dto.request.InviteUserRequest;
+import com.example.HonBam.chatapi.dto.response.ChatInviteeResponse;
 import com.example.HonBam.chatapi.dto.response.ChatJoinResponse;
 import com.example.HonBam.chatapi.dto.response.ChatRoomListResponseDTO;
 import com.example.HonBam.chatapi.dto.response.ChatRoomResponse;
 import com.example.HonBam.chatapi.dto.response.OpenChatRoomResponseDTO;
+import com.example.HonBam.chatapi.service.ChatInviteeService;
 import com.example.HonBam.chatapi.service.ChatRoomService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -23,6 +25,7 @@ import java.util.List;
 public class ChatRoomController {
 
     private final ChatRoomService chatRoomService;
+    private final ChatInviteeService chatInviteeService;
 
     // 채팅방 생성
     @PostMapping
@@ -70,6 +73,16 @@ public class ChatRoomController {
     ) {
         chatRoomService.inviteUser(roomUuid, userInfo.getUserId(), request.getTargetUserIds());
         return ResponseEntity.ok("초대 성공");
+    }
+
+    // 초대할 사람 찾기 (기존 방에 초대할 때는 roomUuid를 함께 보낸다)
+    @GetMapping("/invitees")
+    public ResponseEntity<List<ChatInviteeResponse>> findInvitees(
+            @AuthenticationPrincipal TokenUserInfo userInfo,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String roomUuid
+    ) {
+        return ResponseEntity.ok(chatInviteeService.findInvitees(userInfo.getUserId(), keyword, roomUuid));
     }
 
     // 오픈 채팅방 리스트

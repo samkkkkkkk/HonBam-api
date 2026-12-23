@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Repository
 public interface ChatRoomUserRepository extends JpaRepository<ChatRoomUser, Long> {
@@ -46,6 +47,9 @@ public interface ChatRoomUserRepository extends JpaRepository<ChatRoomUser, Long
     boolean existsByRoom_IdAndUser_Id(Long roomId, String userId);
 
     boolean existsByRoom_RoomUuidAndUser_Id(String roomUuid, String userId);
+
+    @Query("SELECT cru.user.id FROM ChatRoomUser cru WHERE cru.room.roomUuid = :roomUuid")
+    Set<String> findUserIdsByRoomUuid(@Param("roomUuid") String roomUuid);
 
     @Query(value = "SELECT COUNT(cu.id) " +
             "FROM chat_room_user cu " +
