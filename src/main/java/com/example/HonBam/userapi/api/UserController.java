@@ -2,14 +2,12 @@ package com.example.HonBam.userapi.api;
 
 import com.example.HonBam.auth.TokenUserInfo;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
-import com.example.HonBam.auth.dto.response.LoginResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserSignUpResponseDTO;
 import com.example.HonBam.userapi.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
@@ -39,15 +37,6 @@ public class UserController {
     @PostMapping
     public ResponseEntity<?> signUp(@Validated @RequestBody UserRequestSignUpDTO dto) {
         UserSignUpResponseDTO responseDTO = userService.create(dto);
-        return ResponseEntity.ok().body(responseDTO);
-    }
-
-    // 외원 등급 승급
-    @PutMapping("/paypromote")
-    @PreAuthorize("hasRole('ROLE_COMMON')")
-    public ResponseEntity<?> paypromote(@AuthenticationPrincipal TokenUserInfo userInfo) {
-        log.info("/api/auth/paypromote PUT!");
-        LoginResponseDTO responseDTO = userService.promoteToPayPremium(userInfo.getUserId());
         return ResponseEntity.ok().body(responseDTO);
     }
 

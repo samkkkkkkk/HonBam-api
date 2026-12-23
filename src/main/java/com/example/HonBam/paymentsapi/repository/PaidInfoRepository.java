@@ -9,6 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import javax.lang.model.element.Name;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -20,5 +21,7 @@ public interface PaidInfoRepository extends JpaRepository<PaidInfo, Long> {
     int updatePaymentStatus(@Param("status") String status, @Param("orderId") String orderId, @Param("requestedAt") LocalDateTime requestedAt);
 
     Optional<PaidInfo> findByOrderId(String orderId);
+
+    List<PaidInfo> findByUser_IdAndPaymentStatus(String userId, String paymentStatus);
 
 }

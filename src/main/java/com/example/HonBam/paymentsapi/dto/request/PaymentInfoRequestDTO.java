@@ -15,7 +15,7 @@ public class PaymentInfoRequestDTO {
     private int amount;
     private String orderId;
     private String method;
-    private String subId;
+    private Long subId;
 
     
     // 결제 요청이 들어왔을 때 저장할 결제 정보
@@ -24,6 +24,7 @@ public class PaymentInfoRequestDTO {
                 .amount(this.amount)
                 .orderId(this.orderId)
                 .method(this.method)
+                .subId(this.subId)
                 .build();
     }
 
@@ -34,6 +35,7 @@ public class PaymentInfoRequestDTO {
                 .amount(this.amount)
                 .orderId(this.orderId)
                 .method(this.method)
+                .subId(this.subId)
                 .build();
     }
 
