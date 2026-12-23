@@ -44,6 +44,12 @@ public class TosspaymentRequestDTO {
         @JsonProperty("bankCode")
         private String bank;
         private String accountNumber;
+        private String dueDate;
+
+        // 2026-12-25T14:30:00 형식. 뒤에 시간대가 붙어 와도 읽을 수 있게 앞부분만 쓴다.
+        private LocalDateTime getDepositDueAt() {
+            return dueDate == null ? null : LocalDateTime.parse(dueDate.substring(0, 19));
+        }
     }
 
     // 토스에서 넘어오는 requestedAt을 localDateTime으로 변환
@@ -65,6 +71,7 @@ public class TosspaymentRequestDTO {
                 .customerName(this.virtualAccount.customerName)
                 .bank(this.virtualAccount.bank)
                 .accountNumber(this.virtualAccount.accountNumber)
+                .depositDueAt(this.virtualAccount.getDepositDueAt())
                 .user(user)
                 .build();
     }

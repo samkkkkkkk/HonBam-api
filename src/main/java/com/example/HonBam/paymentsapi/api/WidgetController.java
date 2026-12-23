@@ -51,6 +51,12 @@ public class WidgetController {
         return ResponseEntity.ok().body(confirmDTO);
     }
 
+    // 가상계좌 입금 확인
+    @PostMapping("/deposits/check")
+    public ResponseEntity<?> checkDeposits(@AuthenticationPrincipal TokenUserInfo userInfo) {
+        return ResponseEntity.ok().body(tossService.checkDeposits(userInfo));
+    }
+
     @PostMapping("/cancel")
     public ResponseEntity<?> tossCancel(@AuthenticationPrincipal TokenUserInfo userInfo,
                                         @RequestBody PaymentConfirmReqDTO reqDTO) {

@@ -38,6 +38,9 @@ public class PaidInfo {
 
     private String accountNumber;
 
+    // 가상계좌 입금 기한
+    private LocalDateTime depositDueAt;
+
     @NotNull
     private String method;
 
