@@ -9,9 +9,11 @@ import com.example.HonBam.snsapi.entity.Comment;
 import com.example.HonBam.snsapi.entity.Post;
 import com.example.HonBam.snsapi.repository.CommentRepository;
 import com.example.HonBam.snsapi.repository.PostRepository;
+import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
 import com.example.HonBam.userapi.entity.Role;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.repository.UserRepository;
+import com.example.HonBam.userapi.service.UserService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -48,6 +51,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -79,6 +83,8 @@ class ErrorStatusTest extends TestContainerConfig {
     CommentRepository commentRepository;
     @Autowired
     TokenProvider tokenProvider;
+    @Autowired
+    UserService userService;
 
     private MockMvc mockMvc;
     private User user;
@@ -202,11 +208,13 @@ class ErrorStatusTest extends TestContainerConfig {
     @Test
     @DisplayName("이메일 중복이 아닌 제약 위반은 이메일 중복으로 안내하지 않는다")
     void doesNotReportOtherViolationAsDuplicateEmail() throws Exception {
-        String tooLongAddress = "가".repeat(300); // address 컬럼은 255자
-        assertResponse(send(json(post("/api/users"), "{\"email\":\"" + UUID.randomUUID()
-                        + "@test.com\",\"password\":\"password1!\",\"userName\":\"테스트\",\"address\":\""
-                        + tooLongAddress + "\"}")), 500,
-                "서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+        // 요청으로 보내면 입력값 검사에서 막히므로 서비스를 직접 호출해 DB 제약 위반을 만든다
+        UserRequestSignUpDTO dto = UserRequestSignUpDTO.builder()
+                .email(UUID.randomUUID() + "@test.com").password("password1!").userName("테스트")
+                .address("가".repeat(300)) // address 컬럼은 255자
+                .build();
+
+        assertThatThrownBy(() -> userService.create(dto)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -30,7 +31,7 @@ public class ChatRoomController {
     // 채팅방 생성
     @PostMapping
     public ResponseEntity<ChatRoomResponse> createRoom(
-            @RequestBody CreateRoomRequest request,
+            @Validated @RequestBody CreateRoomRequest request,
             @AuthenticationPrincipal TokenUserInfo userInfo) {
         return ResponseEntity.ok(chatRoomService.createRoom(userInfo.getUserId(), request));
     }
@@ -69,7 +70,7 @@ public class ChatRoomController {
     public ResponseEntity<?> inviteUser(
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable String roomUuid,
-            @RequestBody InviteUserRequest request
+            @Validated @RequestBody InviteUserRequest request
     ) {
         chatRoomService.inviteUser(roomUuid, userInfo.getUserId(), request.getTargetUserIds());
         return ResponseEntity.ok("초대 성공");

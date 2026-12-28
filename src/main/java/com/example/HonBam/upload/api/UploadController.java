@@ -8,8 +8,11 @@ import com.example.HonBam.upload.service.UploadService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import javax.validation.Valid;
+import javax.validation.constraints.NotNull;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -17,6 +20,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/upload")
+@Validated // 목록으로 받는 본문의 항목을 검사한다
 public class UploadController {
 
     private final PresignedUrlService presignedUrlService;
@@ -24,7 +28,7 @@ public class UploadController {
 
     @PostMapping("/presigned/profile")
     public ResponseEntity<UploadResponseDTO> generateProfilePresignedUrl(
-            @RequestBody JoinUploadRequest request
+            @Validated @RequestBody JoinUploadRequest request
     ) {
         UploadResponseDTO response =
                 presignedUrlService.generateProfileUploadUrl(request);
@@ -35,7 +39,7 @@ public class UploadController {
     @PostMapping("/presigned")
     public ResponseEntity<List<UploadResponseDTO>> generatePresignedUrls(
             @AuthenticationPrincipal TokenUserInfo userInfo,
-            @RequestBody List<FileUploadRequest> requests
+            @RequestBody List<@NotNull @Valid FileUploadRequest> requests
     ) {
         return ResponseEntity.ok(
                 presignedUrlService.generateUploadUrls(requests)
@@ -45,7 +49,7 @@ public class UploadController {
     @PostMapping("/complete")
     public ResponseEntity<List<MediaResponseDTO>> completeUpload(
             @AuthenticationPrincipal TokenUserInfo userInfo,
-            @RequestBody List<UploadCompleteRequest> requests
+            @RequestBody List<@NotNull @Valid UploadCompleteRequest> requests
     ) {
         List<Media> medias = uploadService.completeUpload(userInfo.getUserId(), requests);
         return ResponseEntity.ok(medias.stream().map(MediaResponseDTO::from).collect(Collectors.toList()));

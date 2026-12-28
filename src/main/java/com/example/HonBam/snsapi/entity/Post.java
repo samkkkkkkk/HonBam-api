@@ -29,6 +29,9 @@ import java.util.List;
 @Builder
 public class Post {
 
+    // TEXT 컬럼은 65,535바이트까지 저장한다. 한 글자가 3바이트인 한글만 써도 들어가는 길이로 제한한다.
+    public static final int MAX_CONTENT_LENGTH = 20_000;
+
     @Id
     @Column(name = "id")
     @GeneratedValue(strategy = GenerationType.IDENTITY)
