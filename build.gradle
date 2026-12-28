@@ -1,6 +1,6 @@
 plugins {
     id 'java'
-    id 'org.springframework.boot' version '2.7.17'
+    id 'org.springframework.boot' version '2.7.18'
     id 'io.spring.dependency-management' version '1.0.15.RELEASE'
 }
 
@@ -19,6 +19,25 @@ configurations {
 
 repositories {
     mavenCentral()
+}
+
+// Spring Boot 2.7.18은 2.7의 마지막 무료 버전이라, 이후에 나온 보안 수정은 버전을 직접 지정해 받는다.
+// Spring Boot를 올릴 때 이 블록을 지운다.
+ext['spring-framework.version'] = '5.3.39'
+ext['spring-security.version'] = '5.7.14'
+ext['tomcat.version'] = '9.0.125'
+ext['netty.version'] = '4.1.142.Final'
+ext['reactor-bom.version'] = '2020.0.47'
+ext['jackson-bom.version'] = '2.18.13'
+ext['snakeyaml.version'] = '2.4'
+ext['logback.version'] = '1.2.13'
+ext['mysql.version'] = '8.4.0'
+ext['commons-lang3.version'] = '3.18.0'
+
+dependencyManagement {
+    dependencies {
+        dependency 'com.nimbusds:nimbus-jose-jwt:9.37.4'
+    }
 }
 
 dependencies {
@@ -51,13 +70,6 @@ dependencies {
 
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
 
-    // 파일 업로드 라이브러리
-    implementation 'commons-io:commons-io:2.14.0'
-
-
-    // https://mvnrepository.com/artifact/com.googlecode.json-simple/json-simple
-    implementation group: 'com.googlecode.json-simple', name: 'json-simple', version: '1.1'
-
     // WebClient를 사용하기 위한 모듈
     implementation 'org.springframework.boot:spring-boot-starter-webflux'
 
@@ -70,15 +82,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-cache'
 
-    // RebbitMQ
-    implementation 'org.springframework.boot:spring-boot-starter-amqp'
-
-    //Minio
-    implementation 'io.minio:minio:8.5.1'
-
     implementation 'commons-codec:commons-codec:1.15'
-
-    implementation 'commons-io:commons-io:2.8.0'
 
     implementation "software.amazon.awssdk:s3:2.25.26"
 
