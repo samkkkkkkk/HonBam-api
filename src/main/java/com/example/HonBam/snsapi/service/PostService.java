@@ -201,7 +201,8 @@ public class PostService {
             Long postId,
             PostUpdateRequestDTO requestDTO
     ) {
-        Post post = postRepository.findById(postId)
+        // 저장할 때 댓글 수와 좋아요 수도 함께 쓰므로, 수정하는 동안 바뀌지 않도록 게시글 행을 잠근다
+        Post post = postRepository.findByIdForUpdate(postId)
                 .orElseThrow(() -> new PostNotFoundException("게시글을 찾을 수 없습니다."));
 
         if (!post.getAuthorId().equals(userId)) {
