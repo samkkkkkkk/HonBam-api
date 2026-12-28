@@ -402,7 +402,13 @@ public class ChatRoomService {
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
                 .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
 
+        if (!chatRoomUserRepository.existsByRoom_IdAndUser_Id(room.getId(), userId)) {
+            throw new ChatRoomAccessException("채팅방 참여자만 읽음 처리할 수 있습니다.");
+        }
+
+        // 다른 방의 메시지 ID를 받으면 읽은 위치가 잘못 저장되므로 이 방의 메시지인지 확인한다
         ChatMessage message = chatMessageRepository.findById(messageId)
+                .filter(m -> m.getRoom().getId().equals(room.getId()))
                 .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
 
         if (message.getSenderId().equals(userId)) {
