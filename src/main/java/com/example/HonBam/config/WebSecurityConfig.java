@@ -110,7 +110,7 @@ public class WebSecurityConfig {
                         .antMatchers("/api/chat/**").authenticated()
 
                         // 웹소켓 handshake 도메인 인증
-                        .antMatchers("/ws-chat/**", "/chat/**", "/redis/**", "/chatRooms/**", "/topic/**", "/app/**").permitAll()
+                        .antMatchers("/ws-chat/**", "/chat/**", "/chatRooms/**", "/topic/**", "/app/**").permitAll()
 
                         // auth 추가 기능
                         .antMatchers("/api/users/profile-image").authenticated()
