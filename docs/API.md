@@ -625,7 +625,7 @@ ok
 | SEND | `/app/chat/send` | 메시지 전송 (로그인한 사용자만). `/topic` 등 다른 주소로 보내면 ERROR를 받고 연결이 끊긴다 |
 | SUBSCRIBE | `/topic/chat.room.{roomUuid}` | 새 메시지 (참여자만) |
 | SUBSCRIBE | `/topic/chat.room.{roomUuid}.read` | 읽음 상태 변경 (참여자만) |
-| SUBSCRIBE | `/topic/chat.summary.{userId}` | 안 읽은 수 변경 (본인만) |
+| SUBSCRIBE | `/topic/chat.summary.{userId}` | 채팅방 목록 변경 (본인만) |
 | SUBSCRIBE | `/topic/notifications/{userId}` | 알림 (본인만) |
 
 **요청: 메시지 전송** (messageType: TEXT, FILE, IMAGE, VIDEO, SYSTEM)
@@ -673,12 +673,27 @@ ok
 }
 ```
 
-**수신: 안 읽은 수 변경**
+**수신: 채팅방 목록 변경** (새 메시지. 보낸 사람에게는 unReadCount 없음)
 
 ```json
 {
   "type": "ROOM_SUMMARY_UPDATE",
-  "body": { "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10", "unReadCount": 3 }
+  "body": {
+    "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10",
+    "unReadCount": 3,
+    "lastMessageId": 120,
+    "lastMessage": "오늘 뭐 마셔?",
+    "lastMessageTime": "2026-12-24T21:30:00"
+  }
+}
+```
+
+**수신: 채팅방 목록 변경** (메시지를 읽음)
+
+```json
+{
+  "type": "ROOM_SUMMARY_UPDATE",
+  "body": { "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10", "unReadCount": 0 }
 }
 ```
 
