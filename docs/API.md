@@ -132,7 +132,7 @@ true
 | POST | `/api/chat/rooms/{roomUuid}/invite` | 채팅방 초대 | 200, 403 참여자가 아님, 404 채팅방 없음·사용자 없음 |
 | GET | `/api/chat/rooms/invitees?keyword={keyword}&roomUuid={roomUuid}` | 초대할 사람 검색 (선택: keyword, roomUuid) | 200, 403 참여자가 아님 |
 | GET | `/api/chat/rooms/open?keyword={keyword}` | 오픈 채팅방 목록 조회 (선택: keyword) | 200 |
-| POST | `/api/chat/rooms/read?roomUuid={roomUuid}&messageId={messageId}` | 메시지 읽음 처리 | 200 (본문 없음), 400 메시지 없음, 404 채팅방 없음 |
+| POST | `/api/chat/rooms/read?roomUuid={roomUuid}&messageId={messageId}` | 메시지 읽음 처리 | 200 (본문 없음), 400 메시지 없음, 403 참여자가 아님, 404 채팅방 없음 |
 
 **요청: 채팅방 생성** (선택: name, allowJoinAll, isOpen)
 
