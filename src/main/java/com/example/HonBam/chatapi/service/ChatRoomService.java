@@ -382,11 +382,6 @@ public class ChatRoomService {
                 .filter(m -> m.getRoom().getId().equals(room.getId()))
                 .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
 
-        if (message.getSenderId().equals(userId)) {
-            log.debug("본인 메시지는 읽음 처리가 필요 없습니다. 받은 메시지Id={}", messageId);
-            return;
-        }
-
         Long previousMessageId = participant.getLastReadMessageId();
         if (previousMessageId != null && messageId <= previousMessageId) {
             return;
@@ -394,7 +389,13 @@ public class ChatRoomService {
 
         // lastReadMessageId 갱신
         chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, messageId);
-        recordReads(room, userId, previousMessageId, messageId);
+
+        List<Long> newlyReadIds = chatMessageRepository.findIdsBetweenAndNotSender(
+                room.getId(), previousMessageId == null ? 0L : previousMessageId, messageId, userId);
+        if (newlyReadIds.isEmpty()) {
+            return; // 본인 메시지뿐이면 다른 사람에게 알릴 변화가 없다
+        }
+        recordReads(room, userId, newlyReadIds);
 
         // 읽지 않은 인원 수 계산
         long unreadUserCount = chatRoomUserRepository.countUnreadUsersForMessage(
@@ -414,10 +415,7 @@ public class ChatRoomService {
     }
 
     // 새로 읽은 메시지를 DB에 기록 (소규모 방은 즉시, 대규모는 ChatReadFlushScheduler가 모아서 저장)
-    private void recordReads(ChatRoom room, String userId, Long previousMessageId, Long messageId) {
-        List<Long> messageIds = chatMessageRepository.findIdsBetweenAndNotSender(
-                room.getId(), previousMessageId == null ? 0L : previousMessageId, messageId, userId);
-
+    private void recordReads(ChatRoom room, String userId, List<Long> messageIds) {
         if (chatRoomUserRepository.countByRoom(room) <= 10) {
             chatReadRepository.saveReads(messageIds, userId, LocalDateTime.now());
             return;

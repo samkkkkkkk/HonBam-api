@@ -98,6 +98,25 @@ class ChatReadTest extends TestContainerConfig {
     }
 
     @Test
+    @DisplayName("내 메시지까지 읽음 처리하면 그 앞의 상대 메시지도 읽는다")
+    void readsUpToOwnMessage() {
+        List<User> users = fixture.createUsers(2);
+        User reader = users.get(1);
+        ChatRoom room = fixture.createRoom(users);
+        Long received = saveMessage(room, users.get(0));
+        Long own = saveMessage(room, reader);
+
+        read(room, reader, own);
+        assertThat(chatMessageRepository.countUnreadMessagesForRoomAndUser(room.getId(), reader.getId())).isZero();
+        assertThat(savedReads(room, reader)).containsExactly(received);
+        verify(broadcaster).sendRoomSummaryUpdate(reader.getId(), room.getRoomUuid(), 0L);
+
+        // 새로 읽은 상대 메시지가 없으면 알리지 않는다
+        read(room, reader, saveMessage(room, reader));
+        assertThat(events).extracting(ChatReadEvent::getMessageId).containsExactly(own);
+    }
+
+    @Test
     @DisplayName("같은 사람의 읽음 요청이 겹쳐도 같은 메시지를 두 번 알리지 않는다")
     void sendsEachMessageOnceUnderConcurrency() throws Exception {
         List<User> users = fixture.createUsers(2);
