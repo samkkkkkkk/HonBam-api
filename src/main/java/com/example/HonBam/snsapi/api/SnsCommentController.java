@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,7 +32,7 @@ public class SnsCommentController {
     public ResponseEntity<CommentResponseDTO> createComment(
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable Long postId,
-            @RequestBody CommentCreateRequestDTO requestDTO
+            @Validated @RequestBody CommentCreateRequestDTO requestDTO
     ) {
         return ResponseEntity.ok(commentService.createComment(userInfo.getUserId(), postId, requestDTO));
     }
@@ -43,7 +44,7 @@ public class SnsCommentController {
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable Long postId,
             @PathVariable Long commentId,
-            @RequestBody CommentUpdateRequestDTO requestDTO
+            @Validated @RequestBody CommentUpdateRequestDTO requestDTO
     ) {
         return ResponseEntity.ok(commentService.updateComment(userInfo.getUserId(), commentId, requestDTO));
     }

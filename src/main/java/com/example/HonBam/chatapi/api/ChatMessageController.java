@@ -18,11 +18,14 @@ import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import javax.validation.constraints.Max;
+import javax.validation.constraints.Min;
 import java.security.Principal;
 import java.util.List;
 
@@ -30,6 +33,7 @@ import java.util.List;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("api/chat/messages")
+@Validated // 쿼리 파라미터의 @Min, @Max를 검사한다
 public class ChatMessageController {
 
     private final ChatMessageService chatMessageService;
@@ -68,7 +72,7 @@ public class ChatMessageController {
     public ResponseEntity<List<ChatMessageResponseDTO>> getMessagesCursor(
             @RequestParam("roomUuid") String roomUuid,
             @RequestParam(value = "cursorId", required = false) Long cursorId,
-            @RequestParam(defaultValue = "30") int size,
+            @RequestParam(defaultValue = "30") @Min(1) @Max(100) int size,
             @AuthenticationPrincipal TokenUserInfo userInfo
     ) {
 

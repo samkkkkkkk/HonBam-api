@@ -5,6 +5,9 @@ import com.example.HonBam.paymentsapi.entity.PaymentStatus;
 import com.example.HonBam.userapi.entity.User;
 import lombok.*;
 
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.Size;
+
 @Getter @Setter
 @ToString @EqualsAndHashCode
 @NoArgsConstructor
@@ -13,7 +16,11 @@ import lombok.*;
 public class PaymentInfoRequestDTO {
 
     private int amount;
+    @NotBlank
+    @Size(max = 255)
     private String orderId;
+    @NotBlank
+    @Size(max = 255)
     private String method;
     private Long subId;
 

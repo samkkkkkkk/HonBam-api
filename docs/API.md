@@ -62,7 +62,7 @@
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/users/check?value={value}&target={target}` | 중복 확인 (target: email, nickname) | 200, 400 지원하지 않는 항목 |
-| POST | `/api/users` | 회원가입 | 200, 400 중복된 이메일 또는 닉네임·잘못된 프로필 이미지 |
+| POST | `/api/users` | 회원가입 | 200, 400 중복된 이메일 또는 닉네임·잘못된 프로필 이미지·잘못된 입력값 |
 | GET | `/api/users/profile-image` | 프로필 이미지 조회 | 200 |
 | DELETE | `/api/users/delete` | 회원 탈퇴 | 200 |
 | GET | `/api/users/userinfo` | 내 정보 조회 | 200, 404 사용자 없음 |
@@ -125,11 +125,11 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/chat/rooms` | 채팅방 생성 | 200, 400 참여자 없음·오픈 채팅방 이름 없음, 403 본인을 초대함, 404 사용자 없음 |
+| POST | `/api/chat/rooms` | 채팅방 생성 | 200, 400 참여자 없음·오픈 채팅방 이름 없음·이름 255자 초과, 403 본인을 초대함, 404 사용자 없음 |
 | GET | `/api/chat/rooms` | 내 채팅방 목록 조회 | 200 |
 | POST | `/api/chat/rooms/join?roomUuid={roomUuid}` | 채팅방 입장 | 200, 403 참여자가 아님, 404 채팅방 없음 |
 | POST | `/api/chat/rooms/direct?targetUserId={targetUserId}` | 1대1 채팅 시작 | 200, 403 자기 자신과 채팅, 404 사용자 없음 |
-| POST | `/api/chat/rooms/{roomUuid}/invite` | 채팅방 초대 | 200, 403 참여자가 아님, 404 채팅방 없음·사용자 없음 |
+| POST | `/api/chat/rooms/{roomUuid}/invite` | 채팅방 초대 | 200, 400 초대할 사용자 없음, 403 참여자가 아님, 404 채팅방 없음·사용자 없음 |
 | GET | `/api/chat/rooms/invitees?keyword={keyword}&roomUuid={roomUuid}` | 초대할 사람 검색 (선택: keyword, roomUuid) | 200, 403 참여자가 아님 |
 | GET | `/api/chat/rooms/open?keyword={keyword}` | 오픈 채팅방 목록 조회 (선택: keyword) | 200 |
 | POST | `/api/chat/rooms/read?roomUuid={roomUuid}&messageId={messageId}` | 메시지 읽음 처리 | 200 (본문 없음), 400 메시지 없음, 403 참여자가 아님, 404 채팅방 없음 |
@@ -232,7 +232,7 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/chat/messages?roomUuid={roomUuid}` | 최근 메시지 조회 | 200, 403 참여자가 아님, 404 채팅방 없음 |
-| GET | `/api/chat/messages/cursor?roomUuid={roomUuid}&cursorId={cursorId}&size=30` | 이전 메시지 조회 (선택: cursorId) | 200, 403 참여자가 아님, 404 채팅방 없음 |
+| GET | `/api/chat/messages/cursor?roomUuid={roomUuid}&cursorId={cursorId}&size=30` | 이전 메시지 조회 (선택: cursorId, size: 1~100) | 200, 400 size 범위 벗어남, 403 참여자가 아님, 404 채팅방 없음 |
 | POST | `/api/ws-ticket` | WebSocket 티켓 발급 | 200, 503 티켓 저장 실패 |
 
 **응답: 메시지**
@@ -273,15 +273,15 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/sns/feed` | 게시글 등록 | 200, 400 첨부 파일 없음, 403 본인의 파일이 아님 |
+| POST | `/api/sns/feed` | 게시글 등록 | 200, 400 빈 내용·20,000자 초과·첨부 파일 없음, 403 본인의 파일이 아님 |
 | GET | `/api/sns/feed/{postId}` | 게시글 상세 조회 | 200, 404 게시글 없음 |
-| GET | `/api/sns/feed/my?page=0&size=10` | 내 게시글 조회 | 200 |
-| GET | `/api/sns/feed?page=0&size=10` | 팔로잉 피드 조회 | 200 |
-| PUT | `/api/sns/feed/{postId}` | 게시글 수정 | 200, 400 첨부 파일 없음, 403 작성자가 아님·본인의 파일이 아님, 404 게시글 없음 |
-| GET | `/api/sns/feed/user/{authorId}?page=0&size=10` | 사용자 게시글 조회 | 200 |
-| GET | `/api/sns/feed/explore?sort=popular&page=0&size=10` | 탐색 피드 조회 (sort: popular, recent) | 200 |
+| GET | `/api/sns/feed/my?page=0&size=10` | 내 게시글 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| GET | `/api/sns/feed?page=0&size=10` | 팔로잉 피드 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| PUT | `/api/sns/feed/{postId}` | 게시글 수정 | 200, 400 20,000자 초과·첨부 파일 없음, 403 작성자가 아님·본인의 파일이 아님, 404 게시글 없음 |
+| GET | `/api/sns/feed/user/{authorId}?page=0&size=10` | 사용자 게시글 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| GET | `/api/sns/feed/explore?sort=popular&page=0&size=10` | 탐색 피드 조회 (sort: popular, recent, size: 1~100) | 200, 400 page·size 범위 벗어남 |
 | DELETE | `/api/sns/feed/{postId}` | 게시글 삭제 | 200 (본문 없음), 403 작성자가 아님, 404 게시글 없음 |
-| GET | `/api/sns/feed/today-shots?limit=10` | 오늘의 인증샷 조회 | 200 |
+| GET | `/api/sns/feed/today-shots?limit=10` | 오늘의 인증샷 조회 (limit: 1~100) | 200, 400 limit 범위 벗어남 |
 
 **요청: 게시글 등록** (선택: mediaIds)
 
@@ -331,8 +331,8 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/sns/posts/{postId}/comments` | 댓글 등록 | 200, 400 대댓글에 댓글 작성, 404 게시글 없음·댓글 없음 |
-| PUT | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 수정 | 200, 400 빈 내용, 403 작성자가 아님, 404 댓글 없음 |
+| POST | `/api/sns/posts/{postId}/comments` | 댓글 등록 | 200, 400 빈 내용·20,000자 초과·대댓글에 댓글 작성, 404 게시글 없음·댓글 없음 |
+| PUT | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 수정 | 200, 400 빈 내용·20,000자 초과, 403 작성자가 아님, 404 댓글 없음 |
 | DELETE | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 삭제 | 200, 403 작성자가 아님, 404 댓글 없음 |
 | GET | `/api/sns/posts/{postId}/comments` | 댓글 목록 조회 | 200 |
 | GET | `/api/sns/posts/{postId}/comments/replies/{parentId}` | 대댓글 목록 조회 | 200 |
@@ -466,9 +466,9 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/upload/presigned/profile` | 프로필 업로드 URL 발급 | 200, 400 허용하지 않는 형식 또는 크기 |
-| POST | `/api/upload/presigned` | 업로드 URL 발급 | 200, 400 허용하지 않는 형식 또는 크기 |
-| POST | `/api/upload/complete` | 업로드 완료 등록 | 200, 400 업로드되지 않은 파일·허용하지 않는 형식 또는 크기, 403 본인의 파일이 아님 |
+| POST | `/api/upload/presigned/profile` | 프로필 업로드 URL 발급 | 200, 400 파일 이름 없음·허용하지 않는 형식 또는 크기 |
+| POST | `/api/upload/presigned` | 업로드 URL 발급 | 200, 400 파일 이름 없음·허용하지 않는 형식 또는 크기 |
+| POST | `/api/upload/complete` | 업로드 완료 등록 | 200, 400 fileKey·purpose 없음·업로드되지 않은 파일·허용하지 않는 형식 또는 크기, 403 본인의 파일이 아님 |
 
 **요청: 프로필 업로드 URL 발급**
 
@@ -537,7 +537,7 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/tosspay/subscription` | 구독권 목록 조회 | 200 |
-| POST | `/api/tosspay/info` | 결제 정보 저장 | 200, 400 구독권 없음·구독권 가격 불일치 |
+| POST | `/api/tosspay/info` | 결제 정보 저장 | 200, 400 orderId·method 없음·구독권 없음·구독권 가격 불일치 |
 | POST | `/api/tosspay/confirm` | 결제 승인 | 200, 400 주문 없음·주문 금액 불일치·구독권 없음, 403 본인의 결제가 아님, 502 토스 오류 |
 | POST | `/api/tosspay/deposits/check` | 가상계좌 입금 확인 | 200 |
 | POST | `/api/tosspay/cancel` | 결제 취소 | 200, 400 주문 없음, 403 본인의 결제가 아님, 502 토스 오류 |

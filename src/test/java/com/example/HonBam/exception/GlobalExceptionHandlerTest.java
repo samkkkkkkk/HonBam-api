@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
 
+import javax.validation.ConstraintViolationException;
+import javax.validation.Validation;
 import javax.validation.constraints.Email;
 import javax.validation.constraints.NotBlank;
 import java.io.IOException;
@@ -122,6 +124,17 @@ class GlobalExceptionHandlerTest {
         return mockMvc.perform(get(path)).andReturn().getResponse();
     }
 
+    @Test
+    @DisplayName("엔티티를 저장하다 생긴 검증 실패는 요청 오류가 아니므로 500을 응답한다")
+    void hidesEntityViolation(CapturedOutput output) throws Exception {
+        MockHttpServletResponse response = request("/entity-violation");
+
+        assertThat(response.getStatus()).isEqualTo(500);
+        assertThat(response.getContentAsString(StandardCharsets.UTF_8))
+                .isEqualTo("서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
+        assertThat(output).contains("ERROR", "GET /entity-violation");
+    }
+
     static class LoginForm {
         @Email
         public String email;
@@ -159,6 +172,12 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/number")
         String number(@RequestParam int value) {
             return "ok";
+        }
+
+        @GetMapping("/entity-violation")
+        String entityViolation() {
+            throw new ConstraintViolationException(
+                    Validation.buildDefaultValidatorFactory().getValidator().validate(new LoginForm()));
         }
 
         @GetMapping("/external-api")

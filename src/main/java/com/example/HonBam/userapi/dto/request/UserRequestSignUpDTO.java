@@ -15,10 +15,13 @@ public class UserRequestSignUpDTO {
 
     @NotBlank
     @Email
+    @Size(max = 255)
     private String email;
 
+    @Size(max = 255)
     private String nickname;
 
+    @Size(max = 255)
     private String phoneNumber;
 
     @NotBlank
@@ -32,6 +35,7 @@ public class UserRequestSignUpDTO {
 
     private String profileImageKey;
 
+    @Size(max = 255)
     private String address;
 
     // dto를 Entity로 변경하는 메서드

@@ -17,7 +17,12 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import javax.servlet.http.HttpServletRequest;
+import javax.validation.ConstraintViolation;
+import javax.validation.ConstraintViolationException;
+import javax.validation.ElementKind;
+import javax.validation.Path;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Slf4j
 @RestControllerAdvice
@@ -118,6 +123,19 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.badRequest().body(ex.getMessage());
     }
 
+    // 쿼리 파라미터와 목록 본문의 검증 실패. 엔티티를 저장하다 생긴 위반은 서버 문제이므로 500으로 응답한다.
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<String> handleConstraintViolation(ConstraintViolationException ex, HttpServletRequest request) {
+        boolean fromRequest = ex.getConstraintViolations().stream().allMatch(v -> v.getExecutableParameters() != null);
+        if (!fromRequest) {
+            return handleUnexpectedException(ex, request);
+        }
+        String message = invalidFieldsMessage(ex.getConstraintViolations().stream()
+                .map(GlobalExceptionHandler::fieldName));
+        log.warn("잘못된 요청: {} {} - {}", request.getMethod(), request.getRequestURI(), message);
+        return ResponseEntity.badRequest().body(message);
+    }
+
     // @PreAuthorize로 막힌 요청
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException ex) {
@@ -157,11 +175,24 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     // 입력한 값은 비밀번호일 수 있으므로 항목 이름만 알린다.
     private static String badRequestMessage(Exception ex) {
         if (ex instanceof BindException) {
-            String fields = ((BindException) ex).getFieldErrors().stream()
-                    .map(FieldError::getField).distinct().sorted().collect(Collectors.joining(", "));
-            return "입력값을 확인해주세요: " + fields;
+            return invalidFieldsMessage(((BindException) ex).getFieldErrors().stream().map(FieldError::getField));
         }
         return "잘못된 요청입니다.";
+    }
+
+    private static String invalidFieldsMessage(Stream<String> fields) {
+        return "입력값을 확인해주세요: " + fields.distinct().sorted().collect(Collectors.joining(", "));
+    }
+
+    // 경로(예: completeUpload.requests[0].fileKey)에서 마지막 항목 이름만 꺼낸다.
+    private static String fieldName(ConstraintViolation<?> violation) {
+        String name = "";
+        for (Path.Node node : violation.getPropertyPath()) {
+            if (node.getKind() == ElementKind.PARAMETER || node.getKind() == ElementKind.PROPERTY) {
+                name = node.getName();
+            }
+        }
+        return name;
     }
 
     // 그 밖의 모든 예외. OutOfMemoryError 같은 Error도 스프링이 예외로 감싸 여기로 온다.
