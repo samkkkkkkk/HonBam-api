@@ -76,6 +76,7 @@ public class PostService {
 
         List<Post> sortedPosts = postIds.stream()
                 .map(postMap::get)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
         return convertToDTOList(sortedPosts, userId);
@@ -97,7 +98,10 @@ public class PostService {
         List<Post> posts = postRepository.findAllWithMediaByIdIn(postIds);
 
         Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, p -> p));
-        List<Post> sortedPosts = postIds.stream().map(postMap::get).collect(Collectors.toList());
+        List<Post> sortedPosts = postIds.stream()
+                .map(postMap::get)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
 
         return convertToDTOList(sortedPosts, userId);
     }
@@ -405,6 +409,7 @@ public class PostService {
 
         List<Post> sortedPosts = postIds.stream()
                 .map(postMap::get)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         // 작성자 정보 일괄 조회
         Set<String> authorIds = posts.stream()
