@@ -72,19 +72,19 @@ public class TossService {
 
     // 승인 요청 전 결제 정보 저장
     public void savePaymentInfo(PaymentInfoRequestDTO requestDTO, TokenUserInfo userInfo) {
-        findUserByToken(userInfo);
+        lockUserByToken(userInfo);
         // 금액은 화면에서 보낸 값이므로 실제 구독권 가격과 같은지 확인한다.
         if (requestDTO.getAmount() != findSubscription(requestDTO.getSubId()).getPrice()) {
             throw new BadRequestException("구독권 가격이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요.");
         }
 
-        Optional<PaymentInfo> foundOrderId = paymentInfoRepository.findByOrderId(requestDTO.getOrderId());
-        log.info("결제요청 들어왔다! {}", requestDTO);
-        Long payId = null;
-        if (foundOrderId.isPresent()) {
-            payId = foundOrderId.get().getPayId();
+        // 저장한 주문을 바꿀 수 있으면 싼 구독권 값만 내고 비싼 구독권을 받을 수 있다.
+        // 화면은 결제할 때마다 새 주문 번호를 만들므로 같은 번호는 받지 않는다.
+        if (paymentInfoRepository.existsByOrderId(requestDTO.getOrderId())) {
+            throw new BadRequestException("이미 사용한 주문 번호입니다. 다시 결제해 주세요.");
         }
-        paymentInfoRepository.save(requestDTO.toEntity(payId));
+        log.info("결제요청 들어왔다! {}", requestDTO);
+        paymentInfoRepository.save(requestDTO.toEntity());
     }
 
     // 토스 결제 승인 요청

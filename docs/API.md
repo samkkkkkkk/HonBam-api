@@ -537,7 +537,7 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/tosspay/subscription` | 구독권 목록 조회 | 200 |
-| POST | `/api/tosspay/info` | 결제 정보 저장 | 200, 400 orderId·method 없음·구독권 없음·구독권 가격 불일치 |
+| POST | `/api/tosspay/info` | 결제 정보 저장 | 200, 400 orderId·method 없음·이미 사용한 주문 번호·구독권 없음·구독권 가격 불일치 |
 | POST | `/api/tosspay/confirm` | 결제 승인 | 200, 400 주문 없음·주문 금액 불일치·구독권 없음, 403 본인의 결제가 아님, 502 토스 오류 |
 | POST | `/api/tosspay/deposits/check` | 가상계좌 입금 확인 | 200 |
 | POST | `/api/tosspay/cancel` | 결제 취소 | 200, 400 주문 없음, 403 본인의 결제가 아님, 502 토스 오류 |
