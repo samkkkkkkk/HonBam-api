@@ -664,6 +664,7 @@ ok
   "type": "READ_UPDATE",
   "body": {
     "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10",
+    "previousMessageId": 117,
     "messageId": 120,
     "unReadUserCount": 0,
     "readerId": "7c5d9e02-1b4f-4a86-b3c7-52e8f1a0d944"

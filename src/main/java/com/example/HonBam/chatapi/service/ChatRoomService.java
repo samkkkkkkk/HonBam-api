@@ -13,6 +13,7 @@ import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatReadRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomUserRepository;
+import com.example.HonBam.chatapi.scheduler.ChatReadFlushScheduler;
 import com.example.HonBam.exception.ChatRoomAccessException;
 import com.example.HonBam.exception.ChatRoomNotFoundException;
 import com.example.HonBam.exception.ChatRoomValidationException;
@@ -25,11 +26,11 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import javax.persistence.EntityNotFoundException;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -367,44 +368,14 @@ public class ChatRoomService {
     }
  
     
-    // 입장 시 전체 읽음 처리
-    @Transactional
-    public void markAllAsReadOnJoin(String roomUuid, String userId) {
-        log.info("[JOIN READ] room={}, user={}", roomUuid, userId);
-
-        ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
-                .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
-
-        // 마지막 메시지 가져오기
-        ChatMessage lastMessage = chatMessageRepository
-                .findTopByRoomOrderByTimestampDesc(room)
-                .orElse(null);
-
-        // 방에 메시지가 없으면 스킵
-        if (lastMessage == null) {
-            log.info("[JOIN READ] 메시지 없음 -> 스킵");
-            return;
-        }
-
-        User reader = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException("읽음 처리 대상자를 찾을 수 없습니다."));
-
-        // 마지막 메시지를 읽은 것으로 표시
-        chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, lastMessage.getId());
-
-        markMessagesAsReadInternal(room, lastMessage.getId(), reader);
-    }
-
-
     @Transactional
     public void markMessageAsRead(String roomUuid, String userId, Long messageId) {
 
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
                 .orElseThrow(() -> new ChatRoomNotFoundException("채팅방을 찾을 수 없습니다."));
 
-        if (!chatRoomUserRepository.existsByRoom_IdAndUser_Id(room.getId(), userId)) {
-            throw new ChatRoomAccessException("채팅방 참여자만 읽음 처리할 수 있습니다.");
-        }
+        ChatRoomUser participant = chatRoomUserRepository.findByRoomIdAndUserIdForUpdate(room.getId(), userId)
+                .orElseThrow(() -> new ChatRoomAccessException("채팅방 참여자만 읽음 처리할 수 있습니다."));
 
         // 다른 방의 메시지 ID를 받으면 읽은 위치가 잘못 저장되므로 이 방의 메시지인지 확인한다
         ChatMessage message = chatMessageRepository.findById(messageId)
@@ -416,68 +387,45 @@ public class ChatRoomService {
             return;
         }
 
-        User reader = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException("읽음 처리 대상 사용자를 찾을 수 없습니다."));
+        Long previousMessageId = participant.getLastReadMessageId();
+        if (previousMessageId != null && messageId <= previousMessageId) {
+            return;
+        }
 
         // lastReadMessageId 갱신
         chatRoomUserRepository.updateLastReadMessageIdIfNewer(room.getId(), userId, messageId);
-
-        markMessagesAsReadInternal(room, messageId, reader);
-    }
-
-    private void markMessagesAsReadInternal(ChatRoom room, Long lastMessageId, User reader) {
-        List<Long> messageIds = chatMessageRepository.findIdsByRoomAndIdLessThanEqualAndNotSender(room.getId(), lastMessageId, reader.getId());
-
-        // DB 기록 (소규모 방은 즉시, 대규모는 flush)
-        long participantCount = chatRoomUserRepository.countByRoom(room);
-
-
-        if (participantCount <= 10) {
-            for (Long messageId : messageIds) {
-                try {
-                    ChatReadId id = new ChatReadId(messageId, reader.getId());
-                    if (!chatReadRepository.existsById(id)) {
-                        ChatRead read = ChatRead.builder()
-                                .id(id)
-                                .message(chatMessageRepository.getReferenceById(messageId))
-                                .user(reader)
-                                .build();
-                        chatReadRepository.save(read);
-                    }
-                } catch (EntityNotFoundException e) {
-                    log.warn("[READ SKIP] 메시지가 삭제되어 읽음 처리 생략됨: messageID={}", messageId);
-                }
-            }
-        } else {
-            String tempKey = "chat:read:temp:" + room.getId() + ":" + reader.getId();
-            redisTemplate.opsForSet().add(tempKey, lastMessageId.toString());
-            redisTemplate.expire(tempKey, 5, TimeUnit.MINUTES);
-        }
-
-        // Redis 갱신
-        redisTemplate.opsForHash().put("chat:read:" + room.getId(), reader.getId(), lastMessageId);
-
+        recordReads(room, userId, previousMessageId, messageId);
 
         // 읽지 않은 인원 수 계산
-        ChatMessage lastMessage = chatMessageRepository.findById(lastMessageId)
-                .orElseThrow(() -> new BadRequestException("메시지를 찾을 수 없습니다."));
-        long unreadCount = chatRoomUserRepository.countUnreadUsersForMessage(
-                room.getId(), lastMessageId, lastMessage.getSenderId());
+        long unreadUserCount = chatRoomUserRepository.countUnreadUsersForMessage(
+                room.getId(), messageId, message.getSenderId());
+        ChatReadEvent event = new ChatReadEvent(roomUuid, previousMessageId, messageId, unreadUserCount, userId);
+        // 다른 사람의 안 읽은 메시지 수는 그대로이므로 읽은 사람의 목록만 갱신한다
+        long unreadMessageCount = chatMessageRepository.countUnreadMessagesForRoomAndUser(room.getId(), userId);
 
-        // 이벤트 DTO 생성
-        ChatReadEvent event = new ChatReadEvent(room.getRoomUuid(), lastMessageId, unreadCount, reader.getId());
+        // 커밋 전에 알리면, 알림을 받고 바로 조회한 화면에 바뀌기 전 값이 보인다
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                broadcaster.sendReadUpdate(roomUuid, event);
+                broadcaster.sendRoomSummaryUpdate(userId, roomUuid, unreadMessageCount);
+            }
+        });
+    }
 
-        // Redis Pub/Sub + stomp 브로드 캐스트
-        broadcaster.sendReadUpdate(room.getRoomUuid(), event);
+    // 새로 읽은 메시지를 DB에 기록 (소규모 방은 즉시, 대규모는 ChatReadFlushScheduler가 모아서 저장)
+    private void recordReads(ChatRoom room, String userId, Long previousMessageId, Long messageId) {
+        List<Long> messageIds = chatMessageRepository.findIdsBetweenAndNotSender(
+                room.getId(), previousMessageId == null ? 0L : previousMessageId, messageId, userId);
 
-        // 채팅방 목록 unread 갱신
-        List<ChatRoomUser> participants = chatRoomUserRepository.findByRoom(room);
-        Map<String, Long> unreadMap = participants.stream().collect(Collectors.toMap(
-                cru -> cru.getUser().getId(),
-                cru -> chatMessageRepository.countUnreadMessagesForRoomAndUser(room.getId(), cru.getUser().getId())
-        ));
+        if (chatRoomUserRepository.countByRoom(room) <= 10) {
+            chatReadRepository.saveReads(messageIds, userId, LocalDateTime.now());
+            return;
+        }
 
-        broadcaster.broadcastRoomSummaryForParticipants(room.getRoomUuid(), participants, unreadMap, null);
+        String tempKey = ChatReadFlushScheduler.KEY_PREFIX + room.getId() + ":" + userId;
+        redisTemplate.opsForSet().add(tempKey, messageIds.stream().map(String::valueOf).toArray());
+        redisTemplate.expire(tempKey, 5, TimeUnit.MINUTES);
     }
 
     @Transactional
