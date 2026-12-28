@@ -1,13 +1,6 @@
 package com.example.HonBam.chatapi.scheduler;
 
-import ch.qos.logback.core.util.Loader;
-import com.example.HonBam.chatapi.entity.ChatMessage;
-import com.example.HonBam.chatapi.entity.ChatRead;
-import com.example.HonBam.chatapi.entity.ChatReadId;
-import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatReadRepository;
-import com.example.HonBam.userapi.repository.UserRepository;
-import com.example.HonBam.util.UserUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -15,55 +8,48 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
+/** 참여자가 많은 방의 읽음 기록을 Redis에서 꺼내 DB에 저장한다. */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class ChatReadFlushScheduler {
 
+    // 뒤에 {roomId}:{userId}가 붙고, 값은 읽은 메시지 ID의 Set이다
+    public static final String KEY_PREFIX = "chat:read:temp:";
+
     private final RedisTemplate<String, Object> redisTemplate;
     private final ChatReadRepository chatReadRepository;
-    private final ChatMessageRepository chatMessageRepository;
-    private final UserRepository userRepository;
 
     @Scheduled(fixedDelay = 60000)
     public void flushChatReads() {
-        Set<String> keys = redisTemplate.keys("chat:read:temp:*");
-        if(keys == null || keys.isEmpty()) return;
+        Set<String> keys = redisTemplate.keys(KEY_PREFIX + "*");
+        if (keys == null) return;
 
         for (String key : keys) {
-            String[] parts = key.split(":");
-            if (parts.length < 4) continue;
-
-            Long roomId = Long.parseLong(parts[2]);
-            String userId = parts[3];
-
-            Set<Object> messageIds = redisTemplate.opsForSet().members(key);
-            if(messageIds == null || messageIds.isEmpty()) continue;
-
-            for (Object msgId : messageIds) {
-                Long messageId = Long.parseLong(msgId.toString());
-                ChatReadId id = new ChatReadId(messageId, userId);
-
-                if (!chatReadRepository.existsById(id)) {
-                    ChatMessage message = chatMessageRepository.findById(messageId).orElse(null);
-                    if (message != null) {
-                        ChatRead read = ChatRead.builder()
-                                .id(id)
-                                .message(message)
-                                .user(userRepository.getReferenceById(userId))
-                                .readAt(LocalDateTime.now())
-                                .build();
-                        chatReadRepository.save(read);
-                    }
-
-                    redisTemplate.delete(key);
-                    log.info("[FLUSH] chat reads flushed from {}", key);
-
-                }
+            try {
+                flush(key);
+            } catch (Exception e) {
+                log.error("[FLUSH] 읽음 기록 저장 실패. key={}", key, e);
             }
         }
     }
 
+    private void flush(String key) {
+        Set<Object> members = redisTemplate.opsForSet().members(key);
+        if (members == null || members.isEmpty()) return;
+
+        String userId = key.substring(key.lastIndexOf(':') + 1);
+        List<Long> messageIds = members.stream()
+                .map(id -> Long.parseLong(id.toString()))
+                .collect(Collectors.toList());
+        chatReadRepository.saveReads(messageIds, userId, LocalDateTime.now());
+
+        // 키를 통째로 지우면 저장하는 동안 새로 읽은 메시지가 사라지므로, 저장한 것만 지운다
+        redisTemplate.opsForSet().remove(key, members.toArray());
+        log.info("[FLUSH] chat reads flushed from {}", key);
+    }
 }
