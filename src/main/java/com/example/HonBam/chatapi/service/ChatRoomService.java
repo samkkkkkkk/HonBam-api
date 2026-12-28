@@ -222,7 +222,7 @@ public class ChatRoomService {
                             .open(room.isOpen())
                             .direct(room.isDirect())
                             .allowJoinAll(room.isAllowJoinAll())
-                            .lastMessage(lastMessage != null ? lastMessage.getContent() : null)
+                            .lastMessage(lastMessage != null ? lastMessage.toPreview() : null)
                             .lastMessageTime(lastMessage != null ? lastMessage.getTimestamp() : null)
                             .lastMessageId(lastMessage != null ? lastMessage.getId() : null)
                             .lastReadMessageId(lastReadMessageId)

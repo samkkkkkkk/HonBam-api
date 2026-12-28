@@ -38,4 +38,18 @@ public class ChatMessage {
     @CreationTimestamp
     @Column(name = "timestamp", updatable = false)
     private LocalDateTime timestamp;
+
+    /** 채팅방 목록에 보여 줄 내용 */
+    public String toPreview() {
+        switch (messageType) {
+            case FILE:
+                return "[파일]";
+            case IMAGE:
+                return "[사진]";
+            case VIDEO:
+                return "[영상]";
+            default:
+                return content;
+        }
+    }
 }
