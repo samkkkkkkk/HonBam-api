@@ -621,7 +621,7 @@ ok
 | 구분 | 주소 | 설명 |
 |---|---|---|
 | CONNECT | `/ws-chat` (SockJS) | 헤더 `ticket: <발급받은 티켓>` |
-| SEND | `/app/chat/send` | 메시지 전송 |
+| SEND | `/app/chat/send` | 메시지 전송 (로그인한 사용자만). `/topic` 등 다른 주소로 보내면 ERROR를 받고 연결이 끊긴다 |
 | SUBSCRIBE | `/topic/chat.room.{roomUuid}` | 새 메시지 (참여자만) |
 | SUBSCRIBE | `/topic/chat.room.{roomUuid}.read` | 읽음 상태 변경 (참여자만) |
 | SUBSCRIBE | `/topic/chat.summary.{userId}` | 안 읽은 수 변경 (본인만) |
