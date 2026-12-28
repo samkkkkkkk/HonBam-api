@@ -1,9 +1,14 @@
 package com.example.HonBam.userapi.service;
 
+import com.example.HonBam.auth.service.AuthService;
+import com.example.HonBam.chatapi.repository.ChatReadRepository;
 import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.exception.MediaAccessException;
 import com.example.HonBam.exception.DuplicateEmailException;
 import com.example.HonBam.exception.UserNotFoundException;
+import com.example.HonBam.paymentsapi.repository.PaidInfoRepository;
+import com.example.HonBam.paymentsapi.repository.SubscriptionInfoRepository;
+import com.example.HonBam.snsapi.repository.FollowRepository;
 import com.example.HonBam.upload.entity.Media;
 import com.example.HonBam.upload.entity.MediaPurpose;
 import com.example.HonBam.upload.service.PresignedUrlService;
@@ -35,6 +40,12 @@ public class UserService {
     private final UserProfileMediaRepository userProfileMediaRepository;
     private final PresignedUrlService presignedUrlService;
     private final TransactionTemplate transactionTemplate;
+
+    private final AuthService authService;
+    private final ChatReadRepository chatReadRepository;
+    private final SubscriptionInfoRepository subscriptionInfoRepository;
+    private final PaidInfoRepository paidInfoRepository;
+    private final FollowRepository followRepository;
 
     // 회원 가입 처리
     // S3 응답을 기다리는 동안 DB 커넥션을 점유하지 않도록, 프로필 이미지를 먼저 확인하고 저장만 트랜잭션으로 묶는다
@@ -132,10 +143,23 @@ public class UserService {
     }
 
 
+    // 회원 탈퇴
+    // 게시글, 댓글, 채팅 메시지와 결제 기록은 남긴다. 채팅방 참여 정보는 User의 cascade로 함께 삭제된다.
     @Transactional
     public void delete(String userId) {
-        User user = userRepository.findById(userId)
+        // 정리하는 동안 이 회원을 참조하는 행이 새로 생기지 않도록 회원 행을 잠근다
+        User user = userRepository.findByIdWithLock(userId)
                 .orElseThrow(() -> new UserNotFoundException("해당 사용자를 찾을 수 없습니다."));
+
+        // 외래 키로 회원을 참조하는 행이 남아 있으면 회원을 삭제할 수 없다
+        chatReadRepository.deleteByUserId(userId);
+        userProfileMediaRepository.deleteByUserId(userId);
+        subscriptionInfoRepository.deleteByUserId(userId);
+        paidInfoRepository.detachUser(userId);
+
+        followRepository.deleteAllByUserId(userId);
+        authService.invalidateUserTokens(userId);
+
         userRepository.delete(user);
     }
 

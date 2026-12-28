@@ -159,8 +159,12 @@ public class CommentService {
     }
 
     private CommentResponseDTO convertToCommentDTO(Comment comment) {
-        User author = userRepository.findById(comment.getAuthorId())
-                .orElseThrow(() -> new UserNotFoundException("댓글 작성자를 찾을 수 없습니다."));
+        User author = userRepository.findById(comment.getAuthorId()).orElse(null);
+
+        // 탈퇴한 회원의 댓글도 남아 있다. 하나 때문에 목록 전체가 실패하지 않도록 이름만 바꿔 보여준다.
+        if (author == null) {
+            return CommentResponseDTO.from(comment, "탈퇴한 회원", null);
+        }
 
         String authorNickname = author.getNickname();
         String profileUrl = resolveAuthorProfileUrl(author);

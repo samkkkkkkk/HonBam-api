@@ -29,4 +29,9 @@ public interface FollowRepository extends JpaRepository<Follow, FollowId> {
     @Query("DELETE FROM Follow f WHERE f.id = :id")
     int deleteByIdCustom(@Param("id") FollowId id);
 
+    // 이 사용자가 한 팔로우와 받은 팔로우를 모두 삭제
+    @Modifying
+    @Query("DELETE FROM Follow f WHERE f.id.followerId = :userId OR f.id.followingId = :userId")
+    void deleteAllByUserId(@Param("userId") String userId);
+
 }

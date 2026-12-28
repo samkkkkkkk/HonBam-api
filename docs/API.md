@@ -381,10 +381,16 @@ true
 | GET | `/api/sns/posts/{postId}/like` | 좋아요 여부 확인 | 200 |
 | GET | `/api/sns/posts/{postId}/like-count` | 좋아요 수 조회 | 200 |
 
-**응답: 좋아요 등록, 좋아요 취소**
+**응답: 좋아요 등록**
 
 ```json
 { "liked": true, "likeCount": 12 }
+```
+
+**응답: 좋아요 취소**
+
+```json
+{ "liked": false, "likeCount": 11 }
 ```
 
 **응답: 좋아요 여부 확인**

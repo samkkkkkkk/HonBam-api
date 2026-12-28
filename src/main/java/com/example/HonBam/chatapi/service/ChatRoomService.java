@@ -59,17 +59,21 @@ public class ChatRoomService {
     @Transactional
     public ChatRoomResponse createRoom(String requesterId, CreateRoomRequest dto) {
 
-        if (dto.getParticipantIds().contains(requesterId)) {
+        // 같은 사람을 두 번 보내도 한 번만 추가한다
+        List<String> participantIds = dto.getParticipantIds() == null ? List.of()
+                : dto.getParticipantIds().stream().distinct().collect(Collectors.toList());
+
+        if (participantIds.contains(requesterId)) {
             throw new ChatRoomAccessException("본인을 채팅방에 초대할 수 없습니다.");
         }
-        if (!dto.isOpen() && (dto.getParticipantIds() == null || dto.getParticipantIds().isEmpty())) {
+        if (!dto.isOpen() && participantIds.isEmpty()) {
             throw new ChatRoomValidationException("일반 채팅방을 생성할 때 최소 1명 이상의 참여자가 필요합니다.");
         }
 
-        boolean isDirect = !dto.isOpen() && dto.getParticipantIds() != null && dto.getParticipantIds().size() == 1;
+        boolean isDirect = !dto.isOpen() && participantIds.size() == 1;
 
         if (isDirect) {
-            String targetId = dto.getParticipantIds().get(0);
+            String targetId = participantIds.get(0);
 
             // 락을 걸고 확인, 이미 있으면 그 방을 바로 리턴
             ChatRoom existingRoom = checkDirectRoomExistence(requesterId, targetId);
@@ -109,23 +113,19 @@ public class ChatRoomService {
                 .build());
 
         // 참여자들 추가
-        if (dto.getParticipantIds() != null) {
-            for (String targetUserId : dto.getParticipantIds()) {
-                User target = userRepository.findById(targetUserId)
-                        .orElseThrow(() -> new UserNotFoundException("대상자가 없습니다: " + targetUserId));
+        for (String targetUserId : participantIds) {
+            User target = userRepository.findById(targetUserId)
+                    .orElseThrow(() -> new UserNotFoundException("대상자가 없습니다: " + targetUserId));
 
-                chatRoomUserRepository.save(ChatRoomUser.builder()
-                        .room(room)
-                        .user(target)
-                        .build());
-            }
-
-
-            // direct -> group 자동 변환
-            long count = chatRoomUserRepository.countByRoom(room);
-            room.convertToGroup(count, dto.getName());
-
+            chatRoomUserRepository.save(ChatRoomUser.builder()
+                    .room(room)
+                    .user(target)
+                    .build());
         }
+
+        // direct -> group 자동 변환
+        long count = chatRoomUserRepository.countByRoom(room);
+        room.convertToGroup(count, dto.getName());
 
         return ChatRoomResponse.builder()
                 .roomUuid(room.getRoomUuid())
@@ -155,6 +155,10 @@ public class ChatRoomService {
     // 기존 채팅방에 유저 초대
     @Transactional
     public void inviteUser(String roomUuid, String requesterId, List<String> targetUserIds) {
+        // 대상자 행 락 획득 (같은 사람의 동시 초대 · 입장을 직렬화, 교착을 막기 위해 ID 순서로)
+        // ※ 트랜잭션의 첫 조회여야 함 (MySQL REPEATABLE READ에서 이후 조회가 최신 커밋을 보도록)
+        targetUserIds.stream().sorted().forEach(userRepository::findByIdWithLock);
+
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
                 .orElseThrow(() -> new ChatRoomNotFoundException("채팅방 없음"));
 
@@ -472,11 +476,13 @@ public class ChatRoomService {
 
     @Transactional
     public ChatJoinResponse joinRoom(String roomUuid, String userId) {
+        // 입장하는 사용자 행 락 획득 (같은 사람의 동시 입장 · 초대를 직렬화)
+        // ※ 트랜잭션의 첫 조회여야 함 (MySQL REPEATABLE READ에서 이후 조회가 최신 커밋을 보도록)
+        User user = userRepository.findByIdWithLock(userId)
+                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
+
         ChatRoom room = chatRoomRepository.findByRoomUuid(roomUuid)
                 .orElseThrow(() -> new ChatRoomNotFoundException("채팅방이 존재하지 않습니다."));
-
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
         Optional<ChatRoomUser> optCru = chatRoomUserRepository.findByRoomAndUser(room, user);
 
