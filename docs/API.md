@@ -298,6 +298,7 @@ true
   "likeCount": 12,
   "commentCount": 3,
   "liked": true,
+  "authorId": "7c5d9e02-1b4f-4a86-b3c7-52e8f1a0d944",
   "authorNickname": "혼술러",
   "authorProfileUrl": "https://...",
   "medias": [{ "mediaId": 15, "url": "https://...", "contentType": "image/jpeg", "sortOrder": 0 }],
