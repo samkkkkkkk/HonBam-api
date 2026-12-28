@@ -541,7 +541,7 @@ true
 | POST | `/api/tosspay/confirm` | 결제 승인 | 200, 400 주문 없음·주문 금액 불일치·구독권 없음, 403 본인의 결제가 아님, 502 토스 오류 |
 | POST | `/api/tosspay/deposits/check` | 가상계좌 입금 확인 | 200 |
 | POST | `/api/tosspay/cancel` | 결제 취소 | 200, 400 주문 없음, 403 본인의 결제가 아님, 502 토스 오류 |
-| POST | `/api/tosspay/order/{orderKey}` | 주문 조회 | 200, 502 토스 오류 |
+| POST | `/api/tosspay/order/{orderKey}` | 주문 조회 | 200, 400 주문 없음, 403 본인의 결제가 아님 |
 
 **응답: 구독권 목록 조회**
 
@@ -593,23 +593,6 @@ ok
 
 ```json
 { "orderId": "1c7e0b52-93d4-4f1a-8f0e-5b7a2d6c4e10" }
-```
-
-**응답: 주문 조회**
-
-```json
-{
-  "orderName": "혼밤 프리미엄 1개월",
-  "paidAt": null,
-  "method": "카드",
-  "amount": 0,
-  "discount": 0,
-  "paymentStatus": null,
-  "bank": null,
-  "accountNumber": null,
-  "depositDueAt": null,
-  "orderId": null
-}
 ```
 
 ## 레시피
