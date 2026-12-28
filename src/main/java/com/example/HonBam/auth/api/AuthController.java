@@ -6,6 +6,7 @@ import com.example.HonBam.auth.service.AuthService;
 import com.example.HonBam.auth.dto.request.LoginRequestDTO;
 import com.example.HonBam.auth.dto.response.RefreshResponseDTO;
 import com.example.HonBam.util.CookieUtil;
+import com.example.HonBam.exception.InvalidRefreshTokenException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
@@ -58,8 +59,8 @@ public class AuthController {
     // 토큰 재발급 요청
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(@CookieValue(name = "refresh_token", required = false) String refresh) {
-        if (refresh == null) {
-            return ResponseEntity.status(401).body(Map.of("message","NOT_REFRESH_TOKEN"));
+        if (refresh == null || refresh.isBlank()) {
+            throw new InvalidRefreshTokenException("NOT_REFRESH_TOKEN");
         }
         RefreshResponseDTO dto = authService.refreshToken(refresh);
 

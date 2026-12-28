@@ -38,6 +38,9 @@ public class PaidInfo {
 
     private String accountNumber;
 
+    // 가상계좌 입금 기한
+    private LocalDateTime depositDueAt;
+
     @NotNull
     private String method;
 
@@ -54,5 +57,13 @@ public class PaidInfo {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     User user;
+
+    public boolean isOwnedBy(String userId) {
+        return user != null && user.getId().equals(userId);
+    }
+
+    public void changePaymentStatus(String paymentStatus) {
+        this.paymentStatus = paymentStatus;
+    }
 
 }

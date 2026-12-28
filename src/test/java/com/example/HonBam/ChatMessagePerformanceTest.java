@@ -2,14 +2,15 @@ package com.example.HonBam;
 
 import com.example.HonBam.chatapi.entity.ChatMessage;
 import com.example.HonBam.chatapi.entity.ChatRoom;
+import com.example.HonBam.chatapi.entity.MessageType;
 import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomRepository;
+import com.example.HonBam.common.TestContainerConfig;
 import com.example.HonBam.userapi.entity.Role;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StopWatch;
 
@@ -17,8 +18,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-@SpringBootTest
-public class ChatMessagePerformanceTest {
+public class ChatMessagePerformanceTest extends TestContainerConfig {
 
     @Autowired
     private ChatRoomRepository chatRoomRepository;
@@ -64,6 +64,7 @@ public class ChatMessagePerformanceTest {
                         .room(room)
                         .senderId("user-" + (i % 10))   // 10명만 순환
                         .senderName("사용자 " + (i % 10))
+                        .messageType(MessageType.TEXT)
                         .content("테스트 메시지 " + i)
                         .build())
                 .collect(Collectors.toList());

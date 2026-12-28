@@ -16,6 +16,7 @@ public class LoginRequestDTO {
     private String email;
 
     @NotBlank
+    @ToString.Exclude
     private String password;
 
 }

@@ -18,8 +18,9 @@ public interface PostLikeRepository extends JpaRepository<PostLike, PostLikeId> 
     List<PostLikeId> findByUserIdAndPostIdIn(@Param("userId") String userId, @Param("postIds") List<Long> postIds);
 
 
+    // 실제 삭제된 행 수 반환 (삭제 1 / 없음 0)
     @Modifying
     @Query("DELETE FROM PostLike pl WHERE pl.id = :id")
-    void deleteByIdCustom(PostLikeId id);
+    int deleteByIdCustom(@Param("id") PostLikeId id);
     long countByIdPostId(Long postId);
 }

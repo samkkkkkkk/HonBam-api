@@ -6,19 +6,17 @@ import com.example.HonBam.chatapi.entity.ChatRoom;
 import com.example.HonBam.chatapi.entity.MessageType;
 import com.example.HonBam.chatapi.repository.ChatMessageRepository;
 import com.example.HonBam.chatapi.repository.ChatRoomRepository;
-import com.example.HonBam.chatapi.repository.ChatRoomUserRepository;
 import com.example.HonBam.chatapi.service.ChatMessageService;
+import com.example.HonBam.common.ChatTestFixture;
+import com.example.HonBam.common.TestContainerConfig;
+import com.example.HonBam.userapi.entity.User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.core.task.TaskExecutor;
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.context.TestPropertySource;
 
-import javax.persistence.EntityManager;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,119 +24,90 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest
-@TestPropertySource(properties = "spring.main.allow-bean-definition-overriding=true")
-public class ChatPerformanceTest {
+/** 비동기 후처리는 운영 설정(AsyncConfig)의 스레드 풀을 그대로 사용한다. */
+public class ChatPerformanceTest extends TestContainerConfig {
+
+    private static final int WARM_UP = 5;
 
     @Autowired
     private ChatMessageService chatMessageService;
     @Autowired
-    private ChatRoomUserRepository chatRoomUserRepository;
-    @Autowired
     private ChatMessageRepository chatMessageRepository;
     @Autowired
-    ChatRoomRepository chatRoomRepository;
-    @Autowired private
-    EntityManager em;
+    private ChatRoomRepository chatRoomRepository;
+    @Autowired
+    private ChatTestFixture fixture;
 
-
-    @TestConfiguration
-    static class TestConfig {
-
-
-        @Bean(name = "chatTaskExecutor")
-        public TaskExecutor asyncTaskExecutor() {
-            ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-            executor.setCorePoolSize(20);
-            executor.setMaxPoolSize(100);
-            executor.setQueueCapacity(200);
-            executor.initialize();
-            return executor;
-        }
-    }
     @Test
     @DisplayName("채팅 전송 성능 및 정합성 테스트 (동시 요청 100개)")
     void measureChatThroughput() throws InterruptedException {
         // Given
         int requestCount = 100;
-        ExecutorService executorService = Executors.newFixedThreadPool(32);
-        CountDownLatch latch = new CountDownLatch(requestCount);
+        List<User> users = fixture.createUsers(2);
+        User sender = users.get(0);
+        ChatRoom room = fixture.createRoom(users);
 
-        // 테스트 요청 객체 미리 생성
         ChatMessageRequest request = ChatMessageRequest.builder()
-                .roomUuid("14fd7d4a-5664-4215-8dc8-727839694cab")
+                .roomUuid(room.getRoomUuid())
                 .content("테스트 메시지입니다.")
                 .messageType(MessageType.TEXT)
                 .build();
 
-
-        for(int i=0; i<5; i++) {
-            try {
-                chatMessageService.saveMessage(request, "4028fbe89b60310d019b603353dd0000", "홍길동");
-            } catch (Exception e) {}
+        for (int i = 0; i < WARM_UP; i++) {
+            chatMessageService.saveMessage(request, sender.getId(), sender.getUserName());
         }
 
-        System.out.println("=== 성능 테스트 시작 ===");
+        ExecutorService executorService = Executors.newFixedThreadPool(32);
+        CountDownLatch latch = new CountDownLatch(requestCount);
+        Queue<Throwable> failures = new ConcurrentLinkedQueue<>();
 
         // When
-        long startTime = System.currentTimeMillis();
+        long startTime = System.nanoTime();
 
         for (int i = 0; i < requestCount; i++) {
             executorService.submit(() -> {
                 try {
-                    chatMessageService.saveMessage(request, "4028fbe89b60310d019b603353dd0000", "홍길동");
-                } catch (Exception e) {
-                    e.printStackTrace();
+                    chatMessageService.saveMessage(request, sender.getId(), sender.getUserName());
+                } catch (Throwable t) {
+                    failures.add(t);
                 } finally {
                     latch.countDown();
                 }
             });
         }
 
-        // 모든 요청 처리가 끝날 때까지 대기 (최대 30초)
         boolean completed = latch.await(30, TimeUnit.SECONDS);
-        long endTime = System.currentTimeMillis();
+        long totalTime = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime);
+        executorService.shutdown();
 
-        // Then 1: 성능 지표 출력
-        long totalTime = endTime - startTime;
-        System.out.println("=========================================");
+        // Then 1: 저장 경로 성능 (비동기 후처리 시간은 포함하지 않음)
         System.out.println("총 요청 수: " + requestCount);
         System.out.println("총 소요 시간: " + totalTime + "ms");
-        System.out.println("초당 처리량(TPS): " + String.format("%.2f", (requestCount / (totalTime / 1000.0))));
-        System.out.println("평균 응답 시간: " + String.format("%.2f", (totalTime / (double) requestCount)) + "ms");
-        System.out.println("=========================================");
+        System.out.println("초당 처리량(TPS): " + String.format("%.2f", requestCount / (totalTime / 1000.0)));
 
-        if(!completed) {
-            System.out.println("일부 요청이 시간 내에 완료되지 않았습니다.");
-        }
+        assertThat(completed).isTrue();
+        assertThat(failures).isEmpty();
 
-        // Then 2: 데이터 정합성 검증 실행
-        verifyDataConsistency(requestCount + 5); // Warm-up 5개 포함
+        // Then 2: 데이터 정합성
+        assertThat(chatMessageRepository.countByRoomId(room.getId())).isEqualTo(requestCount + WARM_UP);
+        verifyLastMessageConverges(room.getId());
     }
 
-    private void verifyDataConsistency(int expectedTotalCount) {
-        // 영속성 컨텍스트 초기화 (DB의 최신 상태를 읽기)
-        em.clear();
+    // 채팅방 갱신은 커밋 이후 비동기로 처리되므로 따라잡을 때까지 기다린 뒤 검증한다.
+    private void verifyLastMessageConverges(Long roomId) throws InterruptedException {
+        Long expected = chatMessageRepository.findTopByRoomIdOrderByIdDesc(roomId)
+                .map(ChatMessage::getId)
+                .orElseThrow();
 
-        // 1. 메시지 총 개수 검증
-        long savedCount = chatMessageRepository.countByRoomId(1L);
-        assertThat(savedCount).isEqualTo(expectedTotalCount);
-
-        // 2. 채팅방의 LastMessageId 갱신 여부 검증
-        ChatRoom updatedRoom = chatRoomRepository.findById(1L).orElseThrow();
-
-        // 실제 저장된 가장 최신 메시지 조회
-        ChatMessage realLastMessage = chatMessageRepository.findTopByRoomOrderByTimestampDesc(updatedRoom)
-                .orElseThrow(() -> new RuntimeException("메시지가 저장되지 않음"));
-
-        System.out.println("[정합성 검증]");
-        System.out.println("Expect(DB Real Max ID): " + realLastMessage.getId());
-        System.out.println("Actual(Room Last ID)  : " + updatedRoom.getLastMessageId());
-
-        // Room 엔티티의 포인터가 실제 메시지 ID와 일치해야 함
-        assertThat(updatedRoom.getLastMessageId()).isNotNull();
-        assertThat(updatedRoom.getLastMessageId()).isEqualTo(realLastMessage.getId());
-
-        System.out.println("데이터 정합성 검증 통과");
+        Long actual = null;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            actual = chatRoomRepository.findById(roomId).orElseThrow().getLastMessageId();
+            if (expected.equals(actual)) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+        assertThat(actual).isEqualTo(expected);
     }
 }

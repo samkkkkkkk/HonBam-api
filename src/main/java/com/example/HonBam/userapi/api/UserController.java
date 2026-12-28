@@ -1,18 +1,14 @@
 package com.example.HonBam.userapi.api;
 
 import com.example.HonBam.auth.TokenUserInfo;
-import com.example.HonBam.exception.NoRegisteredArgumentsException;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
-import com.example.HonBam.auth.dto.response.LoginResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserSignUpResponseDTO;
 import com.example.HonBam.userapi.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.validation.BindingResult;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
@@ -26,11 +22,11 @@ public class UserController {
 
     private final UserService userService;
 
-    // 이메일 중복 체크
+    // 이메일, 닉네임 중복 체크 (target: email 또는 nickname)
     @GetMapping("/check")
     public ResponseEntity<?> check(@RequestParam(value = "value") String value, @RequestParam(value = "target") String target) {
         if (target.trim().isEmpty()) {
-            return ResponseEntity.badRequest().body("이메일이 없습니다!");
+            return ResponseEntity.badRequest().body("중복 검사 항목이 없습니다.");
         }
         boolean resultFlag = userService.isDuplicate(target, value);
         log.info("{} 중복?? - {}", target, resultFlag);
@@ -39,40 +35,9 @@ public class UserController {
 
     // 회원가입
     @PostMapping
-    public ResponseEntity<?> signUp(@Validated @RequestBody UserRequestSignUpDTO dto,  BindingResult result) {
-        log.info("/api/auth POST! - {}", dto);
-        if (result.hasErrors()) {
-            log.warn(result.toString());
-            return ResponseEntity.badRequest().body(result.getFieldError());
-        }
-        try {
-            UserSignUpResponseDTO responseDTO = userService.create(dto);
-            return ResponseEntity.ok().body(responseDTO);
-        } catch (RuntimeException e) {
-            log.warn("이메일 중복!");
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            log.warn("기타 예외가 발생했습니다!");
-            return ResponseEntity.internalServerError().build();
-        }
-    }
-
-    // 외원 등급 승급
-    @PutMapping("/paypromote")
-    @PreAuthorize("hasRole('ROLE_COMMON')")
-    public ResponseEntity<?> paypromote(@AuthenticationPrincipal TokenUserInfo userInfo) {
-        log.info("/api/auth/paypromote PUT!");
-        try {
-            LoginResponseDTO responseDTO = userService.promoteToPayPremium(userInfo.getUserId());
-            return ResponseEntity.ok().body(responseDTO);
-        } catch (NoRegisteredArgumentsException | IllegalArgumentException e) {
-            e.printStackTrace();
-            log.warn(e.getMessage());
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.internalServerError().body(e.getMessage());
-        }
+    public ResponseEntity<?> signUp(@Validated @RequestBody UserRequestSignUpDTO dto) {
+        UserSignUpResponseDTO responseDTO = userService.create(dto);
+        return ResponseEntity.ok().body(responseDTO);
     }
 
     // 프로필 이미지 요청

@@ -5,6 +5,8 @@ import com.example.HonBam.auth.OAuth2FailureHandler;
 import com.example.HonBam.auth.OAuth2SuccessHandler;
 import com.example.HonBam.filter.JwtAuthFilter;
 import com.example.HonBam.filter.JwtExceptionFilter;
+import com.example.HonBam.exception.dto.ErrorResponse;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
@@ -41,6 +43,7 @@ public class WebSecurityConfig {
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
     private final OAuth2FailureHandler oAuth2FailureHandler;
     private final CustomOAuth2UserService customOAuth2UserService;
+    private final ObjectMapper objectMapper;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -62,13 +65,15 @@ public class WebSecurityConfig {
                             // 인증 실패 시 401 반환
                             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                             response.setContentType("application/json;charset=UTF-8");
-                            response.getWriter().write("{\"message\":\"UNAUTHORIZED\"}");
+                            objectMapper.writeValue(response.getWriter(),
+                                    new ErrorResponse("UNAUTHORIZED", "UNAUTHORIZED"));
                         })
                         .accessDeniedHandler((request, response, accessDeniedException) -> {
                             // 인가 실패 시 403 반환
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                             response.setContentType("application/json;charset=UTF-8");
-                            response.getWriter().write("{\"message\":\"FORBIDDEN\"}");
+                            objectMapper.writeValue(response.getWriter(),
+                                    new ErrorResponse("FORBIDDEN", "FORBIDDEN"));
                         })
                 )
 
@@ -85,9 +90,8 @@ public class WebSecurityConfig {
                         // 공용 GET(조회)
                         .antMatchers(HttpMethod.GET,"/uploads/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/recipe/**").permitAll()
-                        .antMatchers(HttpMethod.GET,"/api/freeboard/**").permitAll()
                         .antMatchers(HttpMethod.GET,"/api/posts/**").permitAll()
-                        .antMatchers(HttpMethod.GET,"/api/sns/feed/**").permitAll()
+                        .antMatchers(HttpMethod.GET,"/api/sns/feed/explore", "/api/sns/feed/today-shots").permitAll()
                         .antMatchers(HttpMethod.POST,"/api/upload/presigned/profile").permitAll()
 
                         // swagger
@@ -99,9 +103,6 @@ public class WebSecurityConfig {
                         // posts - 조회만 공개
                         .antMatchers( "/api/posts/**").authenticated()
 
-                        // freeboard - 조회만 공개
-                        .antMatchers("/api/freeboard/**").authenticated()
-
                         // sns - 전체 보호
                         .antMatchers("/api/sns/**").authenticated()
 
@@ -112,7 +113,6 @@ public class WebSecurityConfig {
                         .antMatchers("/ws-chat/**", "/chat/**", "/redis/**", "/chatRooms/**", "/topic/**", "/app/**").permitAll()
 
                         // auth 추가 기능
-                        .antMatchers("/api/users/paypromote").authenticated()
                         .antMatchers("/api/users/profile-image").authenticated()
                         .antMatchers("/api/users/profile-s3").authenticated()
                         .antMatchers("/api/users/userinfo").authenticated()

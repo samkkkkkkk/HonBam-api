@@ -1,7 +1,8 @@
 package com.example.HonBam.filter;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import com.example.HonBam.exception.dto.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,8 +14,7 @@ import javax.servlet.ServletException;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.HashMap;
-import java.util.Map;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 
 @Component
@@ -33,23 +33,17 @@ public class JwtExceptionFilter extends OncePerRequestFilter {
             filterChain.doFilter(request,response);
         } catch (JwtException e) {
             //토큰이 만료 되었을 시 Auth Filter에서 강제 예외 발생 -> 앞에있는 Exception filter로 전달
-            log.info("만료 예외 발생 ! - {}" , e.getMessage());
+            SecurityContextHolder.clearContext();
 
             //  Access Token 만료
-            if (e.getMessage().contains("expired")) {
+            if (e instanceof ExpiredJwtException) {
                 setErrorResponse(response, 401, "ACCESS_TOKEN_EXPIRED");
                 return;
             }
 
-            // Refresh Token 타입 오류
-            if (e.getMessage().contains("Not a refresh token")) {
-                setErrorResponse(response, 400, "INVALID_REFRESH_TOKEN");
-                return;
-            }
-
             // 토큰 타입 오류
-            if (e.getMessage().contains("Invalid token type")) {
-                setErrorResponse(response, 400, "INVALID_TOKEN_TYPE");
+            if ("INVALID_TOKEN_TYPE:ACCESS".equals(e.getMessage())) {
+                setErrorResponse(response, 401, "INVALID_TOKEN_TYPE");
                 return;
             }
 
@@ -65,12 +59,6 @@ public class JwtExceptionFilter extends OncePerRequestFilter {
         response.setStatus(status);
         response.setContentType("application/json; charset=UTF-8");
 
-        // Map 생성 및 데이터 추가
-        Map<String,Object> responseMap = new HashMap<>();
-        responseMap.put("message", message);
-        responseMap.put("code", status);
-
-        // json 데이터를 응답객체에 실어서 브라우저로 바로 응답.
-        response.getWriter().write(objectMapper.writeValueAsString(responseMap));
+        objectMapper.writeValue(response.getWriter(), new ErrorResponse(message, message));
     }
 }

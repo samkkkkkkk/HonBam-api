@@ -30,6 +30,9 @@ public class PaymentInfo {
     @NotNull
     private String method;
 
+    // 결제하려는 구독권. 이 컬럼이 생기기 전의 주문은 비어 있다.
+    private Long subId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default

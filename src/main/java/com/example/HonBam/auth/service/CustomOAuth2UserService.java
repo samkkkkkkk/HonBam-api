@@ -2,17 +2,11 @@ package com.example.HonBam.auth.service;
 
 import com.example.HonBam.auth.CustomOAuth2User;
 import com.example.HonBam.auth.dto.request.ProviderProfile;
-import com.example.HonBam.upload.entity.Media;
-import com.example.HonBam.upload.entity.MediaPurpose;
-import com.example.HonBam.upload.repository.MediaRepository;
 import com.example.HonBam.userapi.entity.LoginProvider;
 import com.example.HonBam.userapi.entity.Role;
 import com.example.HonBam.userapi.entity.User;
-import com.example.HonBam.userapi.entity.UserProfileMedia;
-import com.example.HonBam.userapi.repository.UserProfileMediaRepository;
 import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -22,22 +16,21 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
 @Service
 @RequiredArgsConstructor
 @Profile("!test")
-@Slf4j
 public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequest, OAuth2User> {
 
     private final UserRepository userRepository;
-    private final MediaRepository mediaRepository;
-    private final UserProfileMediaRepository userProfileMediaRepository;
+    private final SocialUserService socialUserService;
+    private final ExternalProfileImageService externalProfileImageService;
 
+    // @Transactional을 붙이지 않는다. 동시 가입으로 저장에 실패해도 로그인을 이어가야 하고(SocialUserService 참고),
+    // 카카오·네이버의 응답을 기다리는 동안 DB 커넥션을 점유하지 않아야 한다.
     @Override
-    @Transactional
     public OAuth2User loadUser(OAuth2UserRequest userRequest) throws OAuth2AuthenticationException {
         OAuth2UserService<OAuth2UserRequest, OAuth2User> delegate = new DefaultOAuth2UserService();
         OAuth2User oAuth2User = delegate.loadUser(userRequest);
@@ -54,9 +47,9 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         LoginProvider provider = LoginProvider.from(registrationId);
 
         // 이메일 기준 사용자 조회/생성
-        User user = userRepository.findByEmail(profile.getEmail()).orElseGet(() -> {
+        User user = socialUserService.findOrCreate(profile.getEmail(), () -> {
             String dummyPassword = "{noop}" + UUID.randomUUID();
-            User created = User.builder()
+            return User.builder()
                     .email(profile.getEmail())
                     .userName(profile.getName())
                     .nickname(profile.getNickname())
@@ -64,7 +57,6 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                     .loginProvider(provider)
                     .role(Role.COMMON)
                     .build();
-            return userRepository.save(created);
         });
 
         if (user.getLoginProvider() == null) {
@@ -79,7 +71,7 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         }
         // 프로필 이미지 동기화
         if (profile.getImageUrl() != null && !profile.getImageUrl().isBlank()) {
-            saveOrUpdateExternalProfileImage(user, profile.getImageUrl());
+            externalProfileImageService.sync(user, profile.getImageUrl());
         }
 
         // 권한: 사용자 실제 Role
@@ -98,54 +90,6 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
                 nameAttrKey,
                 authorities
         );
-    }
-
-    // [추가 메서드] 외부 이미지 URL을 Media/UserProfileMedia 테이블에 동기화
-    private void saveOrUpdateExternalProfileImage(User user, String imageUrl) {
-        try {
-            Optional<UserProfileMedia> op = userProfileMediaRepository.findByUser(user);
-
-            if (op.isPresent()) {
-                // 이미 프로필 이미지가 존재하는 경우 -> URL이 바뀌었는지 확인
-                Media existingMedia = op.get().getMedia();
-                if (!imageUrl.equals(existingMedia.getFileKey())) {
-
-                    Media newMedia = createExternalMedia(imageUrl);
-                    mediaRepository.save(newMedia);
-                    
-                    // 기존 media 삭제
-                    userProfileMediaRepository.delete(op.get());
-                    userProfileMediaRepository.flush();
-
-                    UserProfileMedia newLink = UserProfileMedia.builder()
-                            .user(user)
-                            .media(newMedia)
-                            .build();
-                    userProfileMediaRepository.save(newLink);
-                }
-            } else {
-                // 프로필 이미지가 없는 경우 -> 새로 생성
-                Media newMedia = createExternalMedia(imageUrl);
-                mediaRepository.save(newMedia);
-
-                UserProfileMedia newLink = UserProfileMedia.builder()
-                        .user(user)
-                        .media(newMedia)
-                        .build();
-                userProfileMediaRepository.save(newLink);
-            }
-        } catch (Exception e) {
-            log.warn("OAuth2 이미지 동기화 실패: {}", e.getMessage());
-            // 이미지가 실패해도 로그인은 성공해야 함 -> 예외를 던지지 않음
-        }
-    }
-
-    private Media createExternalMedia(String imageUrl) {
-        return Media.builder()
-                .fileKey(imageUrl)
-                .contentType("IMAGE")
-                .mediaPurpose(MediaPurpose.PROFILE)
-                .build();
     }
 
     private ProviderProfile mapProfile(String registrationId, Map<String, Object> attrs) {
