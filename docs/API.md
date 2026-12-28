@@ -280,7 +280,7 @@ true
 | PUT | `/api/sns/feed/{postId}` | 게시글 수정 | 200, 400 20,000자 초과·첨부 파일 없음, 403 작성자가 아님·본인의 파일이 아님, 404 게시글 없음 |
 | GET | `/api/sns/feed/user/{authorId}?page=0&size=10` | 사용자 게시글 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
 | GET | `/api/sns/feed/explore?sort=popular&page=0&size=10` | 탐색 피드 조회 (sort: popular, recent, size: 1~100) | 200, 400 page·size 범위 벗어남 |
-| DELETE | `/api/sns/feed/{postId}` | 게시글 삭제 | 200 (본문 없음), 403 작성자가 아님, 404 게시글 없음 |
+| DELETE | `/api/sns/feed/{postId}` | 게시글 삭제 (댓글, 좋아요 포함) | 200 (본문 없음), 403 작성자가 아님, 404 게시글 없음 |
 | GET | `/api/sns/feed/today-shots?limit=10` | 오늘의 인증샷 조회 (limit: 1~100) | 200, 400 limit 범위 벗어남 |
 
 **요청: 게시글 등록** (선택: mediaIds)
@@ -333,7 +333,7 @@ true
 |---|---|---|---|
 | POST | `/api/sns/posts/{postId}/comments` | 댓글 등록 | 200, 400 빈 내용·20,000자 초과·대댓글에 댓글 작성, 404 게시글 없음·댓글 없음 |
 | PUT | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 수정 | 200, 400 빈 내용·20,000자 초과, 403 작성자가 아님, 404 댓글 없음 |
-| DELETE | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 삭제 | 200, 403 작성자가 아님, 404 댓글 없음 |
+| DELETE | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 삭제 (대댓글 포함) | 200, 403 작성자가 아님, 404 게시글 없음·댓글 없음 |
 | GET | `/api/sns/posts/{postId}/comments` | 댓글 목록 조회 | 200 |
 | GET | `/api/sns/posts/{postId}/comments/replies/{parentId}` | 대댓글 목록 조회 | 200 |
 
@@ -410,7 +410,7 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/sns/users/{userId}/profile` | SNS 프로필 조회 | 200, 404 사용자 없음 |
-| POST | `/api/sns/users/{targetId}/follow` | 팔로우 등록 | 200, 400 자기 자신을 팔로우 |
+| POST | `/api/sns/users/{targetId}/follow` | 팔로우 등록 | 200, 400 자기 자신을 팔로우, 404 사용자 없음 |
 | DELETE | `/api/sns/users/{targetId}/follow` | 팔로우 취소 | 200 |
 | GET | `/api/sns/users/{targetId}/follow` | 팔로우 여부 확인 | 200 |
 | GET | `/api/sns/users/{targetId}/followers` | 팔로워 목록 조회 | 200 |

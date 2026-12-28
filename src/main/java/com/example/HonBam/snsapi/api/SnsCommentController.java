@@ -50,14 +50,14 @@ public class SnsCommentController {
     }
 
     // 댓글 삭제
-    @Operation(summary = "댓글 삭제", description = "댓글 작성자만 자신의 댓글을 삭제할 수 있습니다.")
+    @Operation(summary = "댓글 삭제", description = "댓글 작성자만 자신의 댓글을 삭제할 수 있습니다. 대댓글도 함께 삭제됩니다.")
     @DeleteMapping("/{commentId}")
     public ResponseEntity<String> deleteComment(
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable Long postId,
             @PathVariable Long commentId
     ) {
-        commentService.deleteComment(userInfo.getUserId(), commentId);
+        commentService.deleteComment(userInfo.getUserId(), postId, commentId);
         return ResponseEntity.ok("댓글이 삭제되었습니다.");
     }
 
