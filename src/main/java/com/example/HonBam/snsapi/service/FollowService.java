@@ -46,6 +46,10 @@ public class FollowService {
         userRepository.findByIdWithLock(userId)
                 .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
 
+        if (!userRepository.existsById(targetId)) {
+            throw new UserNotFoundException("팔로우할 사용자를 찾을 수 없습니다.");
+        }
+
         // 락 보유 상태에서 중복 확인 → 동시 요청도 순차 처리되어 기존 팔로우는 무변경
         // (복합키 PK 제약은 최종 안전장치로 유지)
         FollowId id = new FollowId(userId, targetId);

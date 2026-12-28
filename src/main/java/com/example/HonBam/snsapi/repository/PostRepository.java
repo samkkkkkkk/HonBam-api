@@ -50,12 +50,12 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     int increaseCommentCount(@Param("postId") Long postId);
 
     @Modifying
-    @Query("UPDATE Post p SET p.commentCount = p.commentCount - 1 WHERE p.id = :postId AND p.commentCount > 0")
-    int decreaseCommentCount(@Param("postId") Long postId);
+    @Query("UPDATE Post p SET p.commentCount = :count WHERE p.id = :postId")
+    int updateCommentCount(@Param("postId") Long postId, @Param("count") int count);
 
 
     // 게시글 행 비관적 락 (SELECT ... FOR UPDATE, DB별 문법은 Hibernate Dialect가 생성)
-    // 같은 게시글의 좋아요 등록/취소를 직렬화하여 중복 확인 → 저장 사이의 경쟁 조건 차단
+    // 같은 게시글의 좋아요와 댓글의 등록/취소를 직렬화하여 중복 확인 → 저장 사이의 경쟁 조건 차단
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Post p WHERE p.id = :postId")
     Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
