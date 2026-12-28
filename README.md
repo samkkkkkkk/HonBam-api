@@ -8,7 +8,9 @@
 ![Redis](https://img.shields.io/badge/Redis-DC382D?style=flat-square&logo=redis&logoColor=white)
 ![AWS S3](https://img.shields.io/badge/AWS%20S3-569A31?style=flat-square)
 
-[프론트엔드 저장소](https://github.com/samkkkkkkk/HonBamProject)
+- **문서**: [API 문서](docs/API.md) · [아키텍처](#아키텍처) · [시퀀스 다이어그램](#주요-흐름) · [트러블슈팅](#트러블슈팅)
+- **개발**: [설계 결정](#설계-결정) · [주요 기능](#주요-기능) · [시작하기](#시작하기) · [테스트](#테스트)
+- **저장소**: [프론트엔드](https://github.com/samkkkkkkk/HonBamProject)
 
 ## 화면
 
@@ -52,15 +54,15 @@
 
 **WebSocket은 1회용 티켓으로 인증합니다.** 토큰이 HttpOnly 쿠키에 있어 JavaScript가 STOMP 헤더에 담을 수 없습니다. 그래서 쿠키로 인증하는 REST API에서 30초짜리 티켓을 발급하고, 연결할 때 Redis `GETDEL`로 조회와 폐기를 한 번에 처리합니다. 구독할 때는 채팅방 참여자인지, 본인 채널인지 다시 확인합니다.
 
-→ [`StompAuthInterceptor`](src/main/java/com/example/HonBam/interceptor/StompAuthInterceptor.java) · [`WsTicketController`](src/main/java/com/example/HonBam/chatapi/api/WsTicketController.java) · [연결 흐름](docs/diagrams/sequence-ws-connect.png)
+→ [`StompAuthInterceptor`](src/main/java/com/example/HonBam/interceptor/StompAuthInterceptor.java) · [`WsTicketController`](src/main/java/com/example/HonBam/chatapi/api/WsTicketController.java) · [연결 흐름](#websocket-연결)
 
 **메시지 저장만 동기로 처리하고, 나머지는 커밋 이후로 미룹니다.** 안 읽은 수 집계, 브로드캐스트, 알림, 채팅방 갱신은 `@TransactionalEventListener(AFTER_COMMIT)`와 `@Async`로 실행합니다. 채팅방 UPDATE는 락을 쥐는 시간을 줄이기 위해 맨 마지막에 실행하고, 조건부 UPDATE를 써서 작업 순서가 뒤바뀌어도 마지막 메시지가 과거로 돌아가지 않습니다.
 
-→ [`ChatMessageAsyncHandler`](src/main/java/com/example/HonBam/chatapi/event/ChatMessageAsyncHandler.java) · [`AsyncConfig`](src/main/java/com/example/HonBam/config/AsyncConfig.java) · [`ChatRoomRepository`](src/main/java/com/example/HonBam/chatapi/repository/ChatRoomRepository.java)
+→ [`ChatMessageAsyncHandler`](src/main/java/com/example/HonBam/chatapi/event/ChatMessageAsyncHandler.java) · [`AsyncConfig`](src/main/java/com/example/HonBam/config/AsyncConfig.java) · [`ChatRoomRepository`](src/main/java/com/example/HonBam/chatapi/repository/ChatRoomRepository.java) · [전송 흐름](#채팅-메시지-전송)
 
 **Refresh Token은 한 번만 쓸 수 있습니다.** 원문 대신 SHA-256 해시만 저장하고, 재발급할 때 토큰 행을 잠가 같은 토큰이 동시에 쓰이는 것을 막습니다. 같은 토큰으로 20건을 동시에 요청하면 1건만 성공합니다. 이 잠금이 다른 사용자의 행까지 번지지 않도록 토큰 해시에 인덱스를 두었습니다. Redis에 키가 없으면 바로 거부하고, Redis에 장애가 났을 때만 DB로 검증합니다.
 
-→ [`AuthService`](src/main/java/com/example/HonBam/auth/service/AuthService.java) · [`RefreshTokenRepository`](src/main/java/com/example/HonBam/auth/repository/RefreshTokenRepository.java) · [재발급 흐름](docs/diagrams/sequence-token-refresh.png)
+→ [`AuthService`](src/main/java/com/example/HonBam/auth/service/AuthService.java) · [`RefreshTokenRepository`](src/main/java/com/example/HonBam/auth/repository/RefreshTokenRepository.java) · [재발급 흐름](#토큰-재발급)
 
 **좋아요와 팔로우의 중복 요청은 행 잠금으로 순서대로 처리합니다.** 좋아요는 게시글 행, 팔로우는 요청자 행을 잠근 뒤 중복을 확인합니다. 같은 사용자의 좋아요 20건이 동시에 들어올 때 95%였던 오류율이 0%가 됐습니다.
 
@@ -82,7 +84,33 @@
 
 Redis Pub/Sub은 알림 전달에 사용합니다. 채팅 메시지는 Spring 내장 브로커로 전달합니다.
 
-→ [채팅 · 인증 흐름](docs/diagrams/README.md)
+---
+
+## 주요 흐름
+
+### 채팅 메시지 전송
+
+메시지를 먼저 커밋하고 나머지는 비동기로 처리합니다. 회색 막대가 트랜잭션 범위입니다.
+
+![메시지 저장, 커밋 후 브로드캐스트, 채팅방 갱신 순서](docs/diagrams/sequence-chat-send.png)
+
+### WebSocket 연결
+
+1회용 티켓으로 연결하고, 구독할 때 권한을 다시 확인합니다.
+
+![1회용 티켓 발급, STOMP 연결, 구독 권한 확인 순서](docs/diagrams/sequence-ws-connect.png)
+
+### 토큰 재발급
+
+Access Token이 만료되면 Refresh Token을 새것으로 바꾸고 원래 요청을 다시 보냅니다.
+
+![Access Token 만료부터 Refresh Token 교체, 요청 재시도까지의 순서](docs/diagrams/sequence-token-refresh.png)
+
+### 소셜 로그인
+
+같은 이메일로 동시에 가입하면 나중 요청은 먼저 저장된 회원을 다시 조회합니다.
+
+![Kakao, Naver 로그인과 회원 생성, 토큰 저장 순서](docs/diagrams/sequence-oauth-login.png)
 
 ---
 
@@ -99,7 +127,7 @@ Redis Pub/Sub은 알림 전달에 사용합니다. 채팅 메시지는 Spring �
 | 알림 | 채팅 · 좋아요 · 팔로우 실시간 알림 | `notification` |
 | 미디어 | Presigned URL 발급, 업로드 확인 | `upload` |
 
-서버를 실행하면 Swagger UI에서 전체 API를 볼 수 있습니다.
+전체 API의 요청과 응답은 [API 문서](docs/API.md)에 정리했습니다. 서버를 실행하면 Swagger UI에서 직접 호출해 볼 수도 있습니다.
 
 ---
 
@@ -343,9 +371,7 @@ JAR만 빌드하려면 `./gradlew build -x test`를 사용하세요.
 
 **현재 구조**
 
-![채팅 메시지 전송 순서](docs/diagrams/sequence-chat-send.png)
-
-회색 막대가 트랜잭션 범위입니다. 메시지를 먼저 커밋하고, `chat_room` UPDATE는 비동기 트랜잭션의 맨 마지막에 실행합니다.
+메시지를 먼저 커밋하고, `chat_room` UPDATE는 비동기 트랜잭션의 맨 마지막에 실행합니다. → [채팅 메시지 전송 흐름](#채팅-메시지-전송)
 
 </details>
 
