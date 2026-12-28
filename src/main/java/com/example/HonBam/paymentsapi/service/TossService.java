@@ -72,19 +72,19 @@ public class TossService {
 
     // 승인 요청 전 결제 정보 저장
     public void savePaymentInfo(PaymentInfoRequestDTO requestDTO, TokenUserInfo userInfo) {
-        findUserByToken(userInfo);
+        lockUserByToken(userInfo);
         // 금액은 화면에서 보낸 값이므로 실제 구독권 가격과 같은지 확인한다.
         if (requestDTO.getAmount() != findSubscription(requestDTO.getSubId()).getPrice()) {
             throw new BadRequestException("구독권 가격이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요.");
         }
 
-        Optional<PaymentInfo> foundOrderId = paymentInfoRepository.findByOrderId(requestDTO.getOrderId());
-        log.info("결제요청 들어왔다! {}", requestDTO);
-        Long payId = null;
-        if (foundOrderId.isPresent()) {
-            payId = foundOrderId.get().getPayId();
+        // 저장한 주문을 바꿀 수 있으면 싼 구독권 값만 내고 비싼 구독권을 받을 수 있다.
+        // 화면은 결제할 때마다 새 주문 번호를 만들므로 같은 번호는 받지 않는다.
+        if (paymentInfoRepository.existsByOrderId(requestDTO.getOrderId())) {
+            throw new BadRequestException("이미 사용한 주문 번호입니다. 다시 결제해 주세요.");
         }
-        paymentInfoRepository.save(requestDTO.toEntity(payId));
+        log.info("결제요청 들어왔다! {}", requestDTO);
+        paymentInfoRepository.save(requestDTO.toEntity());
     }
 
     // 토스 결제 승인 요청
@@ -176,38 +176,16 @@ public class TossService {
         }
     }
 
-    public TossPaymentResponseDTO getOrderInfoByOrderId(String orderKey) {
-        String requestURI = "https://api.tosspayments.com/v1/payments/orders/{orderId}";
-        String authorizations = getEncodedKey(tossPaymentsConfig.getTossSecretKey());
-        WebClient webClient = WebClient.create();
-        TossPaymentResponseDTO responseData = webClient.get()
-                .uri(requestURI, orderKey)
-                .header("Authorization", authorizations)
-                .retrieve()
-                .bodyToMono(TossPaymentResponseDTO.class)
-                .block();
-        log.info("주문번호로 조회: {}", responseData);
-        return responseData;
-    }
-
-    public TossPaymentResponseDTO getOrderInfo(String orderKey) {
-        PaidInfo paidInfo = paidInfoRepository.findByOrderId(orderKey).orElseThrow(
-                () -> new OrderNotFoundException("존재하지 않는 주문 번호입니다.")
-        );
-        String requestURI = "https://api.tosspayments.com/v1/payments/{paymentKey}";
-        String authorizations = getEncodedKey(tossPaymentsConfig.getTossSecretKey());
-        WebClient webClient = WebClient.create();
-        TossPaymentResponseDTO responseData = webClient.get()
-                .uri(requestURI, orderKey)
-                .header("Authorization", authorizations)
-                .retrieve()
-                .bodyToMono(TossPaymentResponseDTO.class)
-                .block();
-        if (!paidInfo.getOrderId().equals(responseData.getOrderId())) {
-            throw new BadRequestException("잘못된 정보입니다.");
+    // 저장된 결제 결과를 돌려준다. 가상계좌 입금 여부는 checkDeposits가 토스에 확인해 갱신한다.
+    @Transactional(readOnly = true)
+    public TossPaymentResponseDTO getOrderInfo(String orderId, TokenUserInfo userInfo) {
+        User user = findUserByToken(userInfo);
+        PaidInfo paidInfo = paidInfoRepository.findByOrderId(orderId)
+                .orElseThrow(() -> new OrderNotFoundException("존재하지 않는 주문 번호입니다."));
+        if (!paidInfo.isOwnedBy(user.getId())) {
+            throw new PaymentAccessException("본인의 결제만 확인할 수 있습니다.");
         }
-        log.info("주문 조회: {}", responseData);
-        return responseData;
+        return new TossPaymentResponseDTO(paidInfo);
     }
 
     private TosspaymentRequestDTO requestConfirm(String orderId, String paymentKey, int amount) {

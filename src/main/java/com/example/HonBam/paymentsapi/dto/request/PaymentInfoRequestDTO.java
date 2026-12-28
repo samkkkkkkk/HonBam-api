@@ -34,16 +34,4 @@ public class PaymentInfoRequestDTO {
                 .subId(this.subId)
                 .build();
     }
-
-
-    public PaymentInfo toEntity(Long payId) {
-        return PaymentInfo.builder()
-                .payId(payId)
-                .amount(this.amount)
-                .orderId(this.orderId)
-                .method(this.method)
-                .subId(this.subId)
-                .build();
-    }
-
 }

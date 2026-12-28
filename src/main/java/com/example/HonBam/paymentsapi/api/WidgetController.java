@@ -69,7 +69,7 @@ public class WidgetController {
     @PostMapping("/order/{orderKey}")
     public ResponseEntity<?> tossOrder(@AuthenticationPrincipal TokenUserInfo userInfo,
                                        @PathVariable(value = "orderKey") String orderKey) {
-        TossPaymentResponseDTO responseDTO = tossService.getOrderInfoByOrderId(orderKey);
+        TossPaymentResponseDTO responseDTO = tossService.getOrderInfo(orderKey, userInfo);
         return ResponseEntity.ok().body(responseDTO);
     }
 
