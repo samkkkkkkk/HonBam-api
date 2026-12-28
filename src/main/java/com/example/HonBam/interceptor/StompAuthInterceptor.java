@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.SimpMessageType;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
@@ -26,6 +27,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
 
     private static final String TICKET_KEY_PREFIX = "ws:ticket:";
 
+    private static final String APP_PREFIX = "/app/";
     private static final String CHAT_ROOM_PREFIX = "/topic/chat.room.";
     private static final String READ_SUFFIX = ".read";
     private static final String CHAT_SUMMARY_PREFIX = "/topic/chat.summary.";
@@ -45,6 +47,9 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             authenticate(accessor);
         } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
             authorizeSubscribe(accessor);
+        } else if (SimpMessageType.MESSAGE.equals(accessor.getMessageType())) {
+            // 클라이언트가 MESSAGE 프레임을 보내도 SEND와 똑같이 전달되므로 명령이 아닌 타입으로 확인
+            authorizeSend(accessor);
         }
 
         return message;
@@ -86,6 +91,22 @@ public class StompAuthInterceptor implements ChannelInterceptor {
 
         accessor.setUser(authentication);
         log.info("STOMP CONNECT 인증 성공: {}", userId);
+    }
+
+    // SEND: 로그인한 사용자가 서버의 메시지 처리 주소(/app)로 보내는 것만 허용
+    // /topic, /queue로 보내면 서버 검증과 저장 없이 구독자에게 바로 전달됨
+    private void authorizeSend(StompHeaderAccessor accessor) {
+        String userId = extractUserId(accessor.getUser());
+        if (userId == null) {
+            log.warn("STOMP SEND 거부: 인증되지 않은 연결 dest={}", accessor.getDestination());
+            throw new SecurityException("Unauthenticated send");
+        }
+
+        String destination = accessor.getDestination();
+        if (destination == null || !destination.startsWith(APP_PREFIX)) {
+            log.warn("STOMP SEND 거부: 허용되지 않은 목적지 user={}, dest={}", userId, destination);
+            throw new SecurityException("Send not allowed");
+        }
     }
 
     // SUBSCRIBE: 구독 대상에 대한 권한 검증
