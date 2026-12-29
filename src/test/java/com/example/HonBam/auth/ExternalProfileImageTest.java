@@ -1,6 +1,7 @@
 package com.example.HonBam.auth;
 
 import com.example.HonBam.auth.service.ExternalProfileImageService;
+import com.example.HonBam.config.S3Config;
 import com.example.HonBam.snsapi.entity.Comment;
 import com.example.HonBam.snsapi.entity.Post;
 import com.example.HonBam.snsapi.repository.CommentRepository;
@@ -12,6 +13,7 @@ import com.example.HonBam.upload.entity.Media;
 import com.example.HonBam.upload.entity.MediaPurpose;
 import com.example.HonBam.upload.repository.MediaRepository;
 import com.example.HonBam.upload.service.PresignedUrlService;
+import com.example.HonBam.upload.storage.S3StorageAdapter;
 import com.example.HonBam.userapi.entity.LoginProvider;
 import com.example.HonBam.userapi.entity.User;
 import com.example.HonBam.userapi.entity.UserProfileMedia;
@@ -23,8 +25,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -32,10 +32,6 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({ExternalProfileImageService.class, PresignedUrlService.class,
         PostService.class, CommentService.class, FollowService.class,
-        ExternalProfileImageTest.PresignerConfig.class})
+        S3Config.class, S3StorageAdapter.class}) // 서명은 로컬에서 계산되므로 AWS에 접속하지 않는다
 class ExternalProfileImageTest {
 
     private static final String KAKAO_URL = "http://k.kakaocdn.net/dn/abc/img_640x640.jpg";
@@ -63,19 +59,6 @@ class ExternalProfileImageTest {
         registry.add("spring.datasource.username", mysql::getUsername);
         registry.add("spring.datasource.password", mysql::getPassword);
         registry.add("spring.datasource.driver-class-name", mysql::getDriverClassName);
-    }
-
-    // 서명은 로컬에서 계산되므로 AWS에 접속하지 않는다.
-    @TestConfiguration
-    static class PresignerConfig {
-        @Bean
-        S3Presigner s3Presigner() {
-            return S3Presigner.builder()
-                    .region(Region.AP_NORTHEAST_2)
-                    .credentialsProvider(StaticCredentialsProvider.create(
-                            AwsBasicCredentials.create("test", "test")))
-                    .build();
-        }
     }
 
     @Autowired ExternalProfileImageService externalProfileImageService;

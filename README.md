@@ -72,7 +72,7 @@
 
 **파일은 서버를 거치지 않고 S3로 바로 올립니다.** 서버는 10분간 유효한 Presigned URL만 발급합니다. 업로드 완료 요청을 받으면 `HeadObject`로 실제 파일이 있는지 확인하고, 용도별 허용 형식을 검사한 뒤 메타데이터를 저장합니다.
 
-→ [`PresignedUrlService`](src/main/java/com/example/HonBam/upload/service/PresignedUrlService.java) · [`UploadService`](src/main/java/com/example/HonBam/upload/service/UploadService.java)
+→ [`PresignedUrlService`](src/main/java/com/example/HonBam/upload/service/PresignedUrlService.java) · [`UploadService`](src/main/java/com/example/HonBam/upload/service/UploadService.java) · [`ObjectStorage`](src/main/java/com/example/HonBam/upload/storage/ObjectStorage.java)
 
 ---
 
@@ -286,6 +286,8 @@ openssl rand -base64 64 | tr -d '\n'
 | 소셜 로그인 | `spring.security.oauth2.client.registration.*`, `kakao.*` |
 | 파일 업로드 | `aws.s3.*` |
 | 구독 결제 | `payment.toss.*` |
+
+AWS S3 대신 S3 호환 저장소(MinIO 등)를 쓰려면 `aws.s3.endpoint`에 주소를 추가합니다. 업로드 주소의 서명에 이 값이 포함되므로 브라우저에서도 접속할 수 있는 주소여야 합니다.
 
 ### 4. 서버 실행
 
