@@ -1,5 +1,6 @@
 package com.example.HonBam.config;
 
+import com.example.HonBam.auth.EmailConsentRequestResolver;
 import com.example.HonBam.auth.service.CustomOAuth2UserService;
 import com.example.HonBam.auth.OAuth2FailureHandler;
 import com.example.HonBam.auth.OAuth2SuccessHandler;
@@ -44,6 +45,7 @@ public class WebSecurityConfig {
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
     private final OAuth2FailureHandler oAuth2FailureHandler;
     private final CustomOAuth2UserService customOAuth2UserService;
+    private final EmailConsentRequestResolver emailConsentRequestResolver;
     private final ObjectMapper objectMapper;
 
     @Value("${app.allowed-origins}")
@@ -134,6 +136,7 @@ public class WebSecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth -> oauth
+                        .authorizationEndpoint(a -> a.authorizationRequestResolver(emailConsentRequestResolver))
                         .userInfoEndpoint(u -> u.userService(customOAuth2UserService))
                         .successHandler(oAuth2SuccessHandler)
                         .failureHandler(oAuth2FailureHandler)
