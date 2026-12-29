@@ -66,6 +66,7 @@
 | GET | `/api/users/profile-image` | 프로필 이미지 조회 | 200 |
 | DELETE | `/api/users/delete` | 회원 탈퇴 | 200 |
 | GET | `/api/users/userinfo` | 내 정보 조회 | 200, 404 사용자 없음 |
+| PATCH | `/api/users/userinfo` | 내 정보 수정 (보낸 항목만 변경) | 200, 400 중복된 닉네임·잘못된 프로필 이미지·잘못된 입력값, 404 사용자 없음 |
 
 **응답: 중복 확인**
 
@@ -105,7 +106,18 @@ true
 회원 탈퇴가 정상적으로 처리되었습니다. {userId}님, 서비스를 이용해 주셔서 감사합니다.
 ```
 
-**응답: 내 정보 조회**
+**요청: 내 정보 수정** (모두 선택. `removeProfileImage`를 true로 보내면 프로필 사진을 지움)
+
+```json
+{
+  "nickname": "하이볼한잔",
+  "phoneNumber": "01000000000",
+  "profileImageKey": "profile/2026-12-29/0c4e7a19-2d5b-4f83-a6c1-9e8d7b6a5f40.jpg",
+  "removeProfileImage": false
+}
+```
+
+**응답: 내 정보 조회, 내 정보 수정**
 
 ```json
 {

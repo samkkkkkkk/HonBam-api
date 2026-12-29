@@ -14,6 +14,8 @@ import com.example.HonBam.chatapi.repository.ChatRoomUserRepository;
 import com.example.HonBam.exception.ChatRoomAccessException;
 import com.example.HonBam.exception.ChatRoomNotFoundException;
 import com.example.HonBam.upload.service.PresignedUrlService;
+import com.example.HonBam.userapi.entity.User;
+import com.example.HonBam.userapi.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
@@ -23,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -38,6 +41,7 @@ public class ChatMessageService {
     private final ChatRoomUpdateService chatRoomUpdateService;
     private final MessageSaveCoreService messageSaveCoreService;
     private final ChatMediaRepository chatMediaRepository;
+    private final UserRepository userRepository;
 
     @Transactional
     public void saveMessage(ChatMessageRequest request, String senderId, String senderName) {
@@ -74,6 +78,8 @@ public class ChatMessageService {
         Map<Long, List<ChatMedia>> mediaMap = allMedias.stream()
                 .collect(Collectors.groupingBy(cm -> cm.getMessage().getId()));
 
+        Map<String, String> senderNames = getSenderNames(messages);
+
         // 4. DTO 변환 및 조립
         return messages.stream()
                 .map(message -> {
@@ -81,7 +87,9 @@ public class ChatMessageService {
                     // 해당 메시지의 미디어 리스트를 가져옴 (없으면 빈 리스트)
                     List<ChatMedia> medias = mediaMap.getOrDefault(message.getId(), Collections.emptyList());
 
-                    return convertToDTO(message, roomUuid, unreadCount, medias);
+                    String senderName = senderNames.getOrDefault(message.getSenderId(), message.getSenderName());
+
+                    return convertToDTO(message, senderName, roomUuid, unreadCount, medias);
                 })
                 .collect(Collectors.toList());
     }
@@ -106,6 +114,15 @@ public class ChatMessageService {
         }
     }
 
+    // 닉네임을 바꾸기 전에 보낸 메시지에도 지금 닉네임을 보여 준다. 탈퇴한 회원은 메시지에 저장된 이름을 쓴다.
+    private Map<String, String> getSenderNames(List<ChatMessage> messages) {
+        Set<String> senderIds = messages.stream().map(ChatMessage::getSenderId).collect(Collectors.toSet());
+
+        return userRepository.findAllById(senderIds).stream()
+                .filter(user -> user.getNickname() != null)
+                .collect(Collectors.toMap(User::getId, User::getNickname));
+    }
+
     // 안읽음 카운트 Map 생성 헬퍼
     private Map<Long, Long> getUnreadCountMap(Long roomId, List<ChatMessage> messages) {
         List<Long> messageIds = messages.stream()
@@ -120,7 +137,7 @@ public class ChatMessageService {
     }
 
     // 단일 메시지 DTO 변환 (Presigned URL 생성 포함)
-    private ChatMessageResponseDTO convertToDTO(ChatMessage message, String roomUuid, long unreadCount, List<ChatMedia> medias) {
+    private ChatMessageResponseDTO convertToDTO(ChatMessage message, String senderName, String roomUuid, long unreadCount, List<ChatMedia> medias) {
 
         // ChatMedia -> FileInfoDTO 변환 (여기서 Presigned URL을 생성합니다)
         List<ChatMessageResponseDTO.FileInfoDTO> fileDtos = medias.stream()
@@ -137,7 +154,7 @@ public class ChatMessageService {
                 .id(message.getId())
                 .roomUuid(roomUuid)
                 .senderId(message.getSenderId())
-                .senderName(message.getSenderName())
+                .senderName(senderName)
                 .messageType(message.getMessageType())
                 .content(message.getContent())
                 .timestamp(message.getTimestamp())

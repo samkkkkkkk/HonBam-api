@@ -2,6 +2,7 @@ package com.example.HonBam.userapi.api;
 
 import com.example.HonBam.auth.TokenUserInfo;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
+import com.example.HonBam.userapi.dto.request.UserUpdateRequestDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserSignUpResponseDTO;
 import com.example.HonBam.userapi.service.UserService;
@@ -85,5 +86,11 @@ public class UserController {
         return ResponseEntity.ok().body(responseDto);
     }
 
+    // 회원 정보 수정 (보낸 항목만 변경)
+    @PatchMapping("/userinfo")
+    public ResponseEntity<UserInfoResponseDTO> updateUserInfo(@AuthenticationPrincipal TokenUserInfo userInfo,
+                                                              @Validated @RequestBody UserUpdateRequestDTO dto) {
+        return ResponseEntity.ok(userService.update(userInfo.getUserId(), dto));
+    }
 
 }
