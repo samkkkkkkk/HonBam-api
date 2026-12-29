@@ -1,6 +1,7 @@
 package com.example.HonBam.upload.storage;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
@@ -17,6 +18,7 @@ import java.util.Optional;
 
 /** S3와 S3 호환 저장소(MinIO 등)를 사용하는 구현. 접속할 곳은 aws.s3.endpoint로 정한다. */
 @Component
+@ConditionalOnProperty(name = "storage.provider", havingValue = "s3", matchIfMissing = true)
 public class S3StorageAdapter implements ObjectStorage {
 
     private final S3Client s3Client;

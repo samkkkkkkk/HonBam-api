@@ -260,6 +260,9 @@ aws:
     region: ap-northeast-2
     bucket: dummy
 
+storage:
+  provider: s3 # Google Cloud Storage를 쓰려면 gcs
+
 payment:
   toss:
     test_client_api_key: dummy
@@ -284,10 +287,23 @@ openssl rand -base64 64 | tr -d '\n'
 | 기능 | 설정 |
 |---|---|
 | 소셜 로그인 | `spring.security.oauth2.client.registration.*`, `kakao.*` |
-| 파일 업로드 | `aws.s3.*` |
+| 파일 업로드 | `aws.s3.*` 또는 `storage.gcs.*` |
 | 구독 결제 | `payment.toss.*` |
 
-AWS S3 대신 S3 호환 저장소(MinIO 등)를 쓰려면 `aws.s3.endpoint`에 주소를 추가합니다. 업로드 주소의 서명에 이 값이 포함되므로 브라우저에서도 접속할 수 있는 주소여야 합니다.
+파일 저장소는 `storage.provider`로 고릅니다.
+
+- **`s3` (기본값):** `aws.s3.*`를 사용합니다. MinIO 같은 S3 호환 저장소를 쓰려면 `aws.s3.endpoint`에 주소를 추가합니다. 업로드 주소의 서명에 이 값이 포함되므로 브라우저에서도 접속할 수 있는 주소여야 합니다.
+- **`gcs`:** Google Cloud Storage를 사용합니다. `aws.s3.*`는 없어도 됩니다.
+
+```yaml
+storage:
+  provider: gcs
+  gcs:
+    bucket: 버킷_이름
+    credentials-path: /키/파일의/전체/경로.json # 프로젝트 폴더 밖에 둡니다
+```
+
+브라우저가 저장소로 바로 올리므로, 버킷의 CORS 설정에서 프론트엔드 주소의 `GET`, `PUT` 요청과 `Content-Type` 헤더를 허용해야 합니다.
 
 ### 4. 서버 실행
 

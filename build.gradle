@@ -33,6 +33,8 @@ ext['snakeyaml.version'] = '2.4'
 ext['logback.version'] = '1.2.13'
 ext['mysql.version'] = '8.4.0'
 ext['commons-lang3.version'] = '3.18.0'
+// Spring Boot가 지정하는 2.9.1은 google-cloud-storage가 요구하는 버전보다 낮다
+ext['gson.version'] = '2.14.0'
 
 dependencyManagement {
     dependencies {
@@ -85,6 +87,10 @@ dependencies {
     implementation 'commons-codec:commons-codec:1.15'
 
     implementation "software.amazon.awssdk:s3:2.25.26"
+    implementation('com.google.cloud:google-cloud-storage:2.81.0') {
+        // 있으면 Spring MVC가 응답을 XML로도 보낸다. SDK는 쓰지 않는 기능(분할 업로드)에서만 필요로 한다
+        exclude group: 'com.fasterxml.jackson.dataformat', module: 'jackson-dataformat-xml'
+    }
 
     testImplementation 'org.testcontainers:testcontainers:1.19.7'
     testImplementation 'org.testcontainers:junit-jupiter:1.19.7'
