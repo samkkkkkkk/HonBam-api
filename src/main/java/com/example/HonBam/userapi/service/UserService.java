@@ -15,6 +15,7 @@ import com.example.HonBam.upload.service.PresignedUrlService;
 import com.example.HonBam.upload.service.UploadService;
 import com.example.HonBam.upload.service.VerifiedUpload;
 import com.example.HonBam.userapi.dto.request.UserRequestSignUpDTO;
+import com.example.HonBam.userapi.dto.request.UserUpdateRequestDTO;
 import com.example.HonBam.userapi.dto.response.UserInfoResponseDTO;
 import com.example.HonBam.userapi.dto.response.UserSignUpResponseDTO;
 import com.example.HonBam.userapi.entity.User;
@@ -98,6 +99,37 @@ public class UserService {
         }
     }
 
+    // 회원 정보 수정. 보내지 않은 항목은 그대로 둔다.
+    // 가입과 같은 이유로 새 프로필 이미지를 먼저 확인하고 저장만 트랜잭션으로 묶는다 (@Transactional을 붙이지 않는다)
+    public UserInfoResponseDTO update(String userId, UserUpdateRequestDTO dto) {
+        String imageKey = dto.getProfileImageKey();
+        VerifiedUpload profileImage = imageKey == null || imageKey.isBlank() ? null : verifyProfileImage(imageKey);
+
+        return transactionTemplate.execute(status -> {
+            // 저장할 때 모든 열을 쓰므로, 그 사이 결제로 바뀐 등급 등을 되돌리지 않도록 회원 행을 잠근다
+            User user = userRepository.findByIdWithLock(userId)
+                    .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
+
+            String nickname = dto.getNickname();
+            if (nickname != null && !nickname.equals(user.getNickname())) {
+                if (userRepository.existsByNicknameAndIdNot(nickname, userId)) {
+                    throw new BadRequestException("중복된 닉네임입니다.");
+                }
+                user.changeNickname(nickname);
+            }
+            if (dto.getPhoneNumber() != null) {
+                user.changePhoneNumber(dto.getPhoneNumber());
+            }
+            if (profileImage != null) {
+                linkProfileImage(user, profileImage);
+            } else if (dto.isRemoveProfileImage()) {
+                userProfileMediaRepository.deleteByUserId(userId);
+                user.useCustomProfileImage();
+            }
+            return new UserInfoResponseDTO(user);
+        });
+    }
+
     private VerifiedUpload verifyProfileImage(String fileKey) {
         try {
             return uploadService.verify(fileKey, MediaPurpose.PROFILE); // 목적은 PROFILE로 고정
@@ -115,13 +147,14 @@ public class UserService {
             // media 생성, DB에 저장
             Media savedMedia = uploadService.register(user.getId(), profileImage);
 
-            // UserProfileMedia 연결 및 저장
-            UserProfileMedia userProfileMedia = UserProfileMedia.builder()
-                    .user(user)
-                    .media(savedMedia)
-                    .build();
-
-            userProfileMediaRepository.save(userProfileMedia);
+            // 이미 사진이 있으면 연결만 바꾼다
+            userProfileMediaRepository.findByUser(user).ifPresentOrElse(
+                    current -> current.changeMedia(savedMedia),
+                    () -> userProfileMediaRepository.save(UserProfileMedia.builder()
+                            .user(user)
+                            .media(savedMedia)
+                            .build()));
+            user.useCustomProfileImage();
 
         } catch (MediaAccessException e) {
             log.warn("프로필 이미지 연결 실패: {}", e.getMessage());

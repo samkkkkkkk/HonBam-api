@@ -30,6 +30,9 @@ public class ExternalProfileImageService {
 
     /** 이미지 저장에 실패해도 로그인은 계속되도록 예외를 던지지 않는다. 바깥 트랜잭션 없이 호출해야 한다. */
     public void sync(User user, String imageUrl) {
+        if (user.isCustomProfileImage()) {
+            return; // 직접 바꾸거나 지운 사진을 되돌리지 않는다
+        }
         try {
             try {
                 transactionTemplate.executeWithoutResult(status -> replace(user, imageUrl));

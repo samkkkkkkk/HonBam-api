@@ -31,4 +31,8 @@ public class UserProfileMedia {
 
     @CreationTimestamp
     private LocalDateTime createdAt;
+
+    public void changeMedia(Media media) {
+        this.media = media;
+    }
 }
