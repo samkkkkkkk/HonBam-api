@@ -5,7 +5,10 @@ import com.example.HonBam.upload.dto.JoinUploadRequest;
 import com.example.HonBam.upload.dto.UploadResponseDTO;
 import com.example.HonBam.upload.entity.MediaPurpose;
 import com.example.HonBam.upload.storage.ObjectStorage;
-import lombok.RequiredArgsConstructor;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Ticker;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -15,14 +18,32 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 public class PresignedUrlService {
 
     private static final Duration UPLOAD_EXPIRY = Duration.ofMinutes(10);
     private static final Duration JOIN_UPLOAD_EXPIRY = Duration.ofMinutes(3); // 로그인 없이 받을 수 있어 짧게
     private static final Duration DOWNLOAD_EXPIRY = Duration.ofMinutes(60);
 
+    private static final Duration DOWNLOAD_URL_REUSE = Duration.ofMinutes(30); // 받은 뒤에도 30분 이상 쓸 수 있게
+
     private final ObjectStorage objectStorage;
+
+    // 주소가 바뀌면 브라우저는 이미 받은 사진도 처음부터 다시 받는다. 같은 파일은 한동안 같은 주소를 돌려준다.
+    private final Cache<String, String> downloadUrls;
+
+    @Autowired
+    public PresignedUrlService(ObjectStorage objectStorage) {
+        this(objectStorage, Ticker.systemTicker());
+    }
+
+    PresignedUrlService(ObjectStorage objectStorage, Ticker ticker) {
+        this.objectStorage = objectStorage;
+        this.downloadUrls = Caffeine.newBuilder()
+                .maximumSize(10_000)
+                .expireAfterWrite(DOWNLOAD_URL_REUSE)
+                .ticker(ticker)
+                .build();
+    }
 
     public List<UploadResponseDTO> generateUploadUrls(List<FileUploadRequest> requests) {
         return requests.stream()
@@ -48,7 +69,7 @@ public class PresignedUrlService {
     }
 
     public String generatePresignedGetUrl(String objectName) {
-        return objectStorage.createDownloadUrl(objectName, DOWNLOAD_EXPIRY);
+        return downloadUrls.get(objectName, key -> objectStorage.createDownloadUrl(key, DOWNLOAD_EXPIRY));
     }
 
 
