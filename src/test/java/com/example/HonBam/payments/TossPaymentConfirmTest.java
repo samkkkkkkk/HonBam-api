@@ -39,6 +39,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -251,6 +252,62 @@ class TossPaymentConfirmTest extends TestContainerConfig {
 
         assertThat(tossService.checkDeposits(token)).isEmpty();
         assertThat(role()).isEqualTo(Role.COMMON);
+    }
+
+    @Test
+    @DisplayName("가상계좌를 받은 뒤 주문을 비싼 구독권으로 바꿀 수 없다")
+    void cannotSwitchSubscriptionAfterPayment() throws Exception {
+        issueVirtualAccount(LocalDateTime.now().plusHours(24));
+
+        assertThatThrownBy(() -> prepare(year, 90000)).isInstanceOf(BadRequestException.class);
+
+        tossReturns("DONE", "가상계좌", "1개월 구독권", 10000);
+        tossService.checkDeposits(token);
+        assertThat(dueDate()).isEqualTo(LocalDateTime.of(2026, 12, 24, 10, 0).plusDays(30));
+    }
+
+    @Test
+    @DisplayName("다른 사람이 결제하기 전인 주문을 바꿀 수 없다")
+    void cannotOverwriteOthersOrder() {
+        prepare(year, 90000);
+        token = new TokenUserInfo(fixture.createUsers(1).get(0).getId(), Role.COMMON);
+
+        assertThatThrownBy(() -> prepare(month, 10000)).isInstanceOf(BadRequestException.class);
+
+        assertThat(paymentInfoRepository.findPaymentByOrderId(orderId).getAmount()).isEqualTo(90000);
+    }
+
+    @Test
+    @DisplayName("같은 주문을 동시에 여러 번 저장해도 한 건만 남는다")
+    void savesOrderOnceConcurrently() throws Exception {
+        int requests = 5;
+        ExecutorService executor = Executors.newFixedThreadPool(requests);
+        CountDownLatch start = new CountDownLatch(1);
+        int saved = 0;
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < requests; i++) {
+                futures.add(executor.submit(() -> {
+                    start.await();
+                    prepare(month, 10000);
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (Future<?> future : futures) {
+                try {
+                    future.get();
+                    saved++;
+                } catch (ExecutionException e) {
+                    assertThat(e.getCause()).isInstanceOf(BadRequestException.class);
+                }
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(saved).isEqualTo(1);
+        assertThat(paymentInfoRepository.findAll()).filteredOn(p -> p.getOrderId().equals(orderId)).hasSize(1);
     }
 
     private void prepare(Subscription subscription, int amount) {

@@ -72,7 +72,7 @@
 
 **파일은 서버를 거치지 않고 S3로 바로 올립니다.** 서버는 10분간 유효한 Presigned URL만 발급합니다. 업로드 완료 요청을 받으면 `HeadObject`로 실제 파일이 있는지 확인하고, 용도별 허용 형식을 검사한 뒤 메타데이터를 저장합니다.
 
-→ [`PresignedUrlService`](src/main/java/com/example/HonBam/upload/service/PresignedUrlService.java) · [`UploadService`](src/main/java/com/example/HonBam/upload/service/UploadService.java)
+→ [`PresignedUrlService`](src/main/java/com/example/HonBam/upload/service/PresignedUrlService.java) · [`UploadService`](src/main/java/com/example/HonBam/upload/service/UploadService.java) · [`ObjectStorage`](src/main/java/com/example/HonBam/upload/storage/ObjectStorage.java)
 
 ---
 
@@ -140,13 +140,7 @@ Access Token이 만료되면 Refresh Token을 새것으로 바꾸고 원래 요�
 ```bash
 git clone https://github.com/samkkkkkkk/HonBam-api.git
 cd HonBam-api
-chmod +x gradlew init/02_import.sh
-```
-
-macOS와 Linux에서는 레시피 초기 데이터의 줄바꿈이 LF이므로, 가져오기 스크립트도 맞춰 줍니다.
-
-```bash
-perl -pi -e 's/\\r\\n/\\n/' init/02_import.sh
+chmod +x gradlew
 ```
 
 ### 2. MySQL과 Redis 실행
@@ -240,13 +234,6 @@ app:
     redirect:
       success: http://localhost:3000/oauth2/success
       failure: http://localhost:3000/oauth2/failure
-  rabbitmq: # 현재 사용하지 않지만 값이 없으면 서버가 실행되지 않습니다
-    stomp:
-      host: localhost
-      port: 61613
-      username: guest
-      password: guest
-      virtual-host: /
 
 kakao:
   client_id: dummy
@@ -259,6 +246,9 @@ aws:
     secret-key: dummy
     region: ap-northeast-2
     bucket: dummy
+
+storage:
+  provider: s3 # Google Cloud Storage를 쓰려면 gcs
 
 payment:
   toss:
@@ -284,8 +274,23 @@ openssl rand -base64 64 | tr -d '\n'
 | 기능 | 설정 |
 |---|---|
 | 소셜 로그인 | `spring.security.oauth2.client.registration.*`, `kakao.*` |
-| 파일 업로드 | `aws.s3.*` |
+| 파일 업로드 | `aws.s3.*` 또는 `storage.gcs.*` |
 | 구독 결제 | `payment.toss.*` |
+
+파일 저장소는 `storage.provider`로 고릅니다.
+
+- **`s3` (기본값):** `aws.s3.*`를 사용합니다. MinIO 같은 S3 호환 저장소를 쓰려면 `aws.s3.endpoint`에 주소를 추가합니다. 업로드 주소의 서명에 이 값이 포함되므로 브라우저에서도 접속할 수 있는 주소여야 합니다.
+- **`gcs`:** Google Cloud Storage를 사용합니다. `aws.s3.*`는 없어도 됩니다.
+
+```yaml
+storage:
+  provider: gcs
+  gcs:
+    bucket: 버킷_이름
+    credentials-path: /키/파일의/전체/경로.json # 프로젝트 폴더 밖에 둡니다
+```
+
+브라우저가 저장소로 바로 올리므로, 버킷의 CORS 설정에서 프론트엔드 주소의 `GET`, `PUT` 요청과 `Content-Type` 헤더를 허용해야 합니다.
 
 ### 4. 서버 실행
 
@@ -304,6 +309,10 @@ INSERT INTO hb_subscription (period, price, order_name)
 VALUES (30, 10000, '1개월 구독권'), (180, 50000, '6개월 구독권'), (365, 90000, '1년 구독권');
 SQL
 ```
+
+### 5. 배포
+
+VM 한 대에 nginx, 백엔드, MySQL, Redis를 Docker Compose로 올립니다. 구성 파일과 명령은 [배포 안내](deploy/README.md)에 있습니다.
 
 ---
 

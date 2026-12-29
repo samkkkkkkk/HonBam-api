@@ -2,6 +2,7 @@ package com.example.HonBam.userapi.entity;
 
 import com.example.HonBam.chatapi.entity.ChatRoomUser;
 import lombok.*;
+import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.GenericGenerator;
 
@@ -62,6 +63,10 @@ public class User {
     @Builder.Default
     private LoginProvider loginProvider = LoginProvider.LOCAL;
 
+    // 프로필 사진을 직접 올리거나 지운 회원. 소셜 로그인 때 제공자의 사진으로 덮어쓰지 않는다.
+    @Column(nullable = false)
+    @ColumnDefault("0")
+    private boolean customProfileImage;
 
     @ToString.Exclude
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -78,8 +83,20 @@ public class User {
         this.userName = name;
     }
 
+    public void changeNickname(String nickname) {
+        this.nickname = nickname;
+    }
+
+    public void changePhoneNumber(String phoneNumber) {
+        this.phoneNumber = phoneNumber;
+    }
+
     public void changeLoginProvider(LoginProvider provider) {
         this.loginProvider = provider;
+    }
+
+    public void useCustomProfileImage() {
+        this.customProfileImage = true;
     }
 }
 

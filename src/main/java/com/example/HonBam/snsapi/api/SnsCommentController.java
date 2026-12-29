@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -31,7 +32,7 @@ public class SnsCommentController {
     public ResponseEntity<CommentResponseDTO> createComment(
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable Long postId,
-            @RequestBody CommentCreateRequestDTO requestDTO
+            @Validated @RequestBody CommentCreateRequestDTO requestDTO
     ) {
         return ResponseEntity.ok(commentService.createComment(userInfo.getUserId(), postId, requestDTO));
     }
@@ -43,20 +44,20 @@ public class SnsCommentController {
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable Long postId,
             @PathVariable Long commentId,
-            @RequestBody CommentUpdateRequestDTO requestDTO
+            @Validated @RequestBody CommentUpdateRequestDTO requestDTO
     ) {
         return ResponseEntity.ok(commentService.updateComment(userInfo.getUserId(), commentId, requestDTO));
     }
 
     // 댓글 삭제
-    @Operation(summary = "댓글 삭제", description = "댓글 작성자만 자신의 댓글을 삭제할 수 있습니다.")
+    @Operation(summary = "댓글 삭제", description = "댓글 작성자만 자신의 댓글을 삭제할 수 있습니다. 대댓글도 함께 삭제됩니다.")
     @DeleteMapping("/{commentId}")
     public ResponseEntity<String> deleteComment(
             @AuthenticationPrincipal TokenUserInfo userInfo,
             @PathVariable Long postId,
             @PathVariable Long commentId
     ) {
-        commentService.deleteComment(userInfo.getUserId(), commentId);
+        commentService.deleteComment(userInfo.getUserId(), postId, commentId);
         return ResponseEntity.ok("댓글이 삭제되었습니다.");
     }
 

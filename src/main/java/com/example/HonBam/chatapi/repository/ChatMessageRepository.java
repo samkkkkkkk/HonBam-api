@@ -55,8 +55,13 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
                                          @Param("cursorId") Long cursorId,
                                          @Param("limit") int limit);
 
-    @Query("SELECT m.id from ChatMessage m WHERE m.room.id = :roomId AND m.id <= :lastId AND m.senderId <> :userId")
-    List<Long> findIdsByRoomAndIdLessThanEqualAndNotSender(@Param("roomId") Long roomId, @Param("lastId") Long lastId, @Param("userId") String userId);
+    // afterId 다음부터 lastId까지 다른 사람이 보낸 메시지
+    @Query("SELECT m.id from ChatMessage m " +
+            "WHERE m.room.id = :roomId AND m.id > :afterId AND m.id <= :lastId AND m.senderId <> :userId")
+    List<Long> findIdsBetweenAndNotSender(@Param("roomId") Long roomId,
+                                          @Param("afterId") Long afterId,
+                                          @Param("lastId") Long lastId,
+                                          @Param("userId") String userId);
 
 
     @Query("SELECT COUNT(m) FROM ChatMessage m " +

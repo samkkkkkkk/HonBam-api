@@ -3,6 +3,8 @@ package com.example.HonBam.chatapi.dto.request;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
+import javax.validation.constraints.NotBlank;
+import javax.validation.constraints.Size;
 import java.util.List;
 
 @Getter @Setter
@@ -11,6 +13,7 @@ import java.util.List;
 @ToString
 @Builder
 public class CreateRoomRequest {
+    @Size(max = 255)
     private String name; // 방 이름
 
     @JsonProperty("isOpen")
@@ -18,5 +21,5 @@ public class CreateRoomRequest {
 
     private boolean allowJoinAll;
 
-    private List<String> participantIds;
+    private List<@NotBlank String> participantIds;
 }

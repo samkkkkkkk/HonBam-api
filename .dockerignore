@@ -1,6 +1,9 @@
 # 🔐 환경 변수 파일
 .env
 .env.*
+# 로컬 비밀값이 이미지에 들어가지 않게 한다. 배포할 때는 deploy/application.yml을 사용한다
+src/main/resources/application.yml
+deploy/
 
 # ⚙️ Gradle 관련 캐시
 .gradle

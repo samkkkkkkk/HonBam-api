@@ -1,27 +1,23 @@
 package com.example.HonBam.upload;
 
+import com.example.HonBam.common.MinioServer;
+import com.example.HonBam.config.S3Config;
 import com.example.HonBam.exception.BadRequestException;
 import com.example.HonBam.upload.dto.FileUploadRequest;
 import com.example.HonBam.upload.dto.JoinUploadRequest;
 import com.example.HonBam.upload.dto.UploadResponseDTO;
 import com.example.HonBam.upload.entity.MediaPurpose;
 import com.example.HonBam.upload.service.PresignedUrlService;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import com.example.HonBam.upload.storage.ObjectStorage;
+import com.example.HonBam.upload.storage.S3StorageAdapter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
-import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.regions.Region;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.S3Configuration;
-import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -37,47 +33,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *
  * <p>실행: Docker가 켜진 상태에서 {@code ./gradlew test --tests '*PresignedUploadSizeTest'}
  */
+@SpringJUnitConfig({S3Config.class, S3StorageAdapter.class, PresignedUrlService.class})
 class PresignedUploadSizeTest {
 
     private static final long MB = 1024 * 1024;
-    private static final String BUCKET = "test";
 
-    // Docker Hub와 quay.io의 공식 이미지를 받을 수 없어 Chainguard가 빌드한 MinIO를 다이제스트로 고정해 쓴다
-    private static final GenericContainer<?> MINIO =
-            new GenericContainer<>("cgr.dev/chainguard/minio@sha256:bfa661bc333439608b9b8c84e97db9c9129345c03f200de971f75ab80f97f01b")
-                    .withEnv("MINIO_ROOT_USER", "test-access")
-                    .withEnv("MINIO_ROOT_PASSWORD", "test-secret")
-                    .withCommand("server", "/data")
-                    .withExposedPorts(9000)
-                    .waitingFor(Wait.forHttp("/minio/health/ready").forPort(9000));
-
-    private static S3Client s3Client;
-    private static S3Presigner presigner;
-    private static PresignedUrlService service;
-
-    @BeforeAll
-    static void setUp() {
-        MINIO.start();
-        URI endpoint = URI.create("http://" + MINIO.getHost() + ":" + MINIO.getMappedPort(9000));
-        StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
-                AwsBasicCredentials.create("test-access", "test-secret"));
-        S3Configuration pathStyle = S3Configuration.builder().pathStyleAccessEnabled(true).build();
-        s3Client = S3Client.builder().endpointOverride(endpoint).region(Region.AP_NORTHEAST_2)
-                .credentialsProvider(credentials).serviceConfiguration(pathStyle).build();
-        presigner = S3Presigner.builder().endpointOverride(endpoint).region(Region.AP_NORTHEAST_2)
-                .credentialsProvider(credentials).serviceConfiguration(pathStyle).build();
-        s3Client.createBucket(b -> b.bucket(BUCKET));
-
-        service = new PresignedUrlService(presigner);
-        ReflectionTestUtils.setField(service, "bucket", BUCKET);
+    @DynamicPropertySource
+    static void registerStorageProperties(DynamicPropertyRegistry registry) {
+        MinioServer.registerProperties(registry);
     }
 
-    @AfterAll
-    static void tearDown() {
-        presigner.close();
-        s3Client.close();
-        MINIO.stop();
-    }
+    @Autowired
+    PresignedUrlService service;
+    @Autowired
+    ObjectStorage storage;
 
     @Test
     @DisplayName("발급받을 때 알린 크기와 같은 파일만 올릴 수 있다")
@@ -123,19 +92,28 @@ class PresignedUploadSizeTest {
         }
     }
 
-    private static void assertOnlySignedSizeIsAccepted(UploadResponseDTO upload) throws Exception {
+    @Test
+    @DisplayName("업로드는 10분, 회원가입용 프로필은 3분, 조회는 60분 동안 유효한 URL을 발급한다")
+    void setsExpiryByUse() {
+        assertThat(presign(MediaPurpose.POST, "image/png", 1000L).getUploadUrl()).contains("X-Amz-Expires=600&");
+        assertThat(service.generateProfileUploadUrl(new JoinUploadRequest("a.png", "image/png", 1000L)).getUploadUrl())
+                .contains("X-Amz-Expires=180&");
+        assertThat(service.generatePresignedGetUrl("post/a.png")).contains("X-Amz-Expires=3600&");
+    }
+
+    private void assertOnlySignedSizeIsAccepted(UploadResponseDTO upload) throws Exception {
         for (int wrongSize : new int[]{999, 1001, 5000}) {
             HttpResponse<String> rejected = put(upload.getUploadUrl(), wrongSize);
             assertThat(rejected.statusCode()).isEqualTo(403);
             assertThat(rejected.body()).contains("SignatureDoesNotMatch");
         }
-        assertThatThrownBy(() -> storedSize(upload.getFileKey())).isInstanceOf(NoSuchKeyException.class);
+        assertThat(storage.find(upload.getFileKey())).isEmpty();
 
         assertThat(put(upload.getUploadUrl(), 1000).statusCode()).isEqualTo(200);
-        assertThat(storedSize(upload.getFileKey())).isEqualTo(1000L);
+        assertThat(storage.find(upload.getFileKey()).orElseThrow().getSize()).isEqualTo(1000L);
     }
 
-    private static UploadResponseDTO presign(MediaPurpose purpose, String contentType, Long size) {
+    private UploadResponseDTO presign(MediaPurpose purpose, String contentType, Long size) {
         return service.generateUploadUrls(List.of(
                 new FileUploadRequest("a.png", contentType, purpose, size))).get(0);
     }
@@ -148,9 +126,5 @@ class PresignedUploadSizeTest {
                         .PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[size]))
                         .build(),
                 HttpResponse.BodyHandlers.ofString());
-    }
-
-    private static long storedSize(String key) {
-        return s3Client.headObject(b -> b.bucket(BUCKET).key(key)).contentLength();
     }
 }

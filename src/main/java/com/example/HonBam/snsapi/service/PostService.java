@@ -12,6 +12,7 @@ import com.example.HonBam.snsapi.dto.response.TodayShotResponseDTO;
 import com.example.HonBam.snsapi.entity.Post;
 import com.example.HonBam.snsapi.entity.PostLikeId;
 import com.example.HonBam.snsapi.entity.PostMedia;
+import com.example.HonBam.snsapi.repository.CommentRepository;
 import com.example.HonBam.snsapi.repository.PostLikeRepository;
 import com.example.HonBam.snsapi.repository.PostRepository;
 import com.example.HonBam.upload.entity.Media;
@@ -42,6 +43,7 @@ public class PostService {
     private final PostRepository postRepository;
     private final UserRepository userRepository;
     private final PostLikeRepository postLikeRepository;
+    private final CommentRepository commentRepository;
     private final MediaRepository mediaRepository;
     private final PresignedUrlService presignedUrlService;
     private final UserProfileMediaRepository userProfileMediaRepository;
@@ -74,6 +76,7 @@ public class PostService {
 
         List<Post> sortedPosts = postIds.stream()
                 .map(postMap::get)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toList());
 
         return convertToDTOList(sortedPosts, userId);
@@ -95,7 +98,10 @@ public class PostService {
         List<Post> posts = postRepository.findAllWithMediaByIdIn(postIds);
 
         Map<Long, Post> postMap = posts.stream().collect(Collectors.toMap(Post::getId, p -> p));
-        List<Post> sortedPosts = postIds.stream().map(postMap::get).collect(Collectors.toList());
+        List<Post> sortedPosts = postIds.stream()
+                .map(postMap::get)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
 
         return convertToDTOList(sortedPosts, userId);
     }
@@ -199,7 +205,8 @@ public class PostService {
             Long postId,
             PostUpdateRequestDTO requestDTO
     ) {
-        Post post = postRepository.findById(postId)
+        // 저장할 때 댓글 수와 좋아요 수도 함께 쓰므로, 수정하는 동안 바뀌지 않도록 게시글 행을 잠근다
+        Post post = postRepository.findByIdForUpdate(postId)
                 .orElseThrow(() -> new PostNotFoundException("게시글을 찾을 수 없습니다."));
 
         if (!post.getAuthorId().equals(userId)) {
@@ -256,13 +263,18 @@ public class PostService {
     // 게시물 삭제
     @Transactional
     public void deletePost(String userId, Long postId) {
-        Post post = postRepository.findById(postId)
+        // 삭제하는 동안 댓글이나 좋아요가 새로 생기지 않도록 게시글 행을 잠근다
+        Post post = postRepository.findByIdForUpdate(postId)
                 .orElseThrow(() -> new PostNotFoundException("게시물을 찾을 수 없습니다."));
 
         if (!post.getAuthorId().equals(userId)) {
             throw new CustomUnauthorizedException("본인의 게시글만 삭제할 수 있습니다.");
         }
 
+        // 외래 키가 없어 글만 삭제하면 댓글과 좋아요가 남는다.
+        // 조건으로 바로 지우면 인덱스가 없어 다른 글의 행까지 잠그므로, 번호를 먼저 조회해 지운다.
+        commentRepository.deleteAllByIdInBatch(commentRepository.findIdsByPostId(postId));
+        postLikeRepository.deleteAllByIdInBatch(postLikeRepository.findIdsByPostId(postId));
         postRepository.delete(post);
     }
 
@@ -397,6 +409,7 @@ public class PostService {
 
         List<Post> sortedPosts = postIds.stream()
                 .map(postMap::get)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         // 작성자 정보 일괄 조회
         Set<String> authorIds = posts.stream()

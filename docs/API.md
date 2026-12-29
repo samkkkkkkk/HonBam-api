@@ -62,10 +62,11 @@
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/users/check?value={value}&target={target}` | 중복 확인 (target: email, nickname) | 200, 400 지원하지 않는 항목 |
-| POST | `/api/users` | 회원가입 | 200, 400 중복된 이메일 또는 닉네임·잘못된 프로필 이미지 |
+| POST | `/api/users` | 회원가입 | 200, 400 중복된 이메일 또는 닉네임·잘못된 프로필 이미지·잘못된 입력값 |
 | GET | `/api/users/profile-image` | 프로필 이미지 조회 | 200 |
 | DELETE | `/api/users/delete` | 회원 탈퇴 | 200 |
 | GET | `/api/users/userinfo` | 내 정보 조회 | 200, 404 사용자 없음 |
+| PATCH | `/api/users/userinfo` | 내 정보 수정 (보낸 항목만 변경) | 200, 400 중복된 닉네임·잘못된 프로필 이미지·잘못된 입력값, 404 사용자 없음 |
 
 **응답: 중복 확인**
 
@@ -105,7 +106,18 @@ true
 회원 탈퇴가 정상적으로 처리되었습니다. {userId}님, 서비스를 이용해 주셔서 감사합니다.
 ```
 
-**응답: 내 정보 조회**
+**요청: 내 정보 수정** (모두 선택. `removeProfileImage`를 true로 보내면 프로필 사진을 지움)
+
+```json
+{
+  "nickname": "하이볼한잔",
+  "phoneNumber": "01000000000",
+  "profileImageKey": "profile/2026-12-29/0c4e7a19-2d5b-4f83-a6c1-9e8d7b6a5f40.jpg",
+  "removeProfileImage": false
+}
+```
+
+**응답: 내 정보 조회, 내 정보 수정**
 
 ```json
 {
@@ -125,14 +137,14 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/chat/rooms` | 채팅방 생성 | 200, 400 참여자 없음·오픈 채팅방 이름 없음, 403 본인을 초대함, 404 사용자 없음 |
+| POST | `/api/chat/rooms` | 채팅방 생성 | 200, 400 참여자 없음·오픈 채팅방 이름 없음·이름 255자 초과, 403 본인을 초대함, 404 사용자 없음 |
 | GET | `/api/chat/rooms` | 내 채팅방 목록 조회 | 200 |
 | POST | `/api/chat/rooms/join?roomUuid={roomUuid}` | 채팅방 입장 | 200, 403 참여자가 아님, 404 채팅방 없음 |
 | POST | `/api/chat/rooms/direct?targetUserId={targetUserId}` | 1대1 채팅 시작 | 200, 403 자기 자신과 채팅, 404 사용자 없음 |
-| POST | `/api/chat/rooms/{roomUuid}/invite` | 채팅방 초대 | 200, 403 참여자가 아님, 404 채팅방 없음·사용자 없음 |
+| POST | `/api/chat/rooms/{roomUuid}/invite` | 채팅방 초대 | 200, 400 초대할 사용자 없음, 403 참여자가 아님, 404 채팅방 없음·사용자 없음 |
 | GET | `/api/chat/rooms/invitees?keyword={keyword}&roomUuid={roomUuid}` | 초대할 사람 검색 (선택: keyword, roomUuid) | 200, 403 참여자가 아님 |
 | GET | `/api/chat/rooms/open?keyword={keyword}` | 오픈 채팅방 목록 조회 (선택: keyword) | 200 |
-| POST | `/api/chat/rooms/read?roomUuid={roomUuid}&messageId={messageId}` | 메시지 읽음 처리 | 200 (본문 없음), 400 메시지 없음, 404 채팅방 없음 |
+| POST | `/api/chat/rooms/read?roomUuid={roomUuid}&messageId={messageId}` | 메시지 읽음 처리 | 200 (본문 없음), 400 메시지 없음, 403 참여자가 아님, 404 채팅방 없음 |
 
 **요청: 채팅방 생성** (선택: name, allowJoinAll, isOpen)
 
@@ -232,7 +244,7 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/chat/messages?roomUuid={roomUuid}` | 최근 메시지 조회 | 200, 403 참여자가 아님, 404 채팅방 없음 |
-| GET | `/api/chat/messages/cursor?roomUuid={roomUuid}&cursorId={cursorId}&size=30` | 이전 메시지 조회 (선택: cursorId) | 200, 403 참여자가 아님, 404 채팅방 없음 |
+| GET | `/api/chat/messages/cursor?roomUuid={roomUuid}&cursorId={cursorId}&size=30` | 이전 메시지 조회 (선택: cursorId, size: 1~100) | 200, 400 size 범위 벗어남, 403 참여자가 아님, 404 채팅방 없음 |
 | POST | `/api/ws-ticket` | WebSocket 티켓 발급 | 200, 503 티켓 저장 실패 |
 
 **응답: 메시지**
@@ -273,15 +285,15 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/sns/feed` | 게시글 등록 | 200, 400 첨부 파일 없음, 403 본인의 파일이 아님 |
+| POST | `/api/sns/feed` | 게시글 등록 | 200, 400 빈 내용·20,000자 초과·첨부 파일 없음, 403 본인의 파일이 아님 |
 | GET | `/api/sns/feed/{postId}` | 게시글 상세 조회 | 200, 404 게시글 없음 |
-| GET | `/api/sns/feed/my?page=0&size=10` | 내 게시글 조회 | 200 |
-| GET | `/api/sns/feed?page=0&size=10` | 팔로잉 피드 조회 | 200 |
-| PUT | `/api/sns/feed/{postId}` | 게시글 수정 | 200, 400 첨부 파일 없음, 403 작성자가 아님·본인의 파일이 아님, 404 게시글 없음 |
-| GET | `/api/sns/feed/user/{authorId}?page=0&size=10` | 사용자 게시글 조회 | 200 |
-| GET | `/api/sns/feed/explore?sort=popular&page=0&size=10` | 탐색 피드 조회 (sort: popular, recent) | 200 |
-| DELETE | `/api/sns/feed/{postId}` | 게시글 삭제 | 200 (본문 없음), 403 작성자가 아님, 404 게시글 없음 |
-| GET | `/api/sns/feed/today-shots?limit=10` | 오늘의 인증샷 조회 | 200 |
+| GET | `/api/sns/feed/my?page=0&size=10` | 내 게시글 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| GET | `/api/sns/feed?page=0&size=10` | 팔로잉 피드 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| PUT | `/api/sns/feed/{postId}` | 게시글 수정 | 200, 400 20,000자 초과·첨부 파일 없음, 403 작성자가 아님·본인의 파일이 아님, 404 게시글 없음 |
+| GET | `/api/sns/feed/user/{authorId}?page=0&size=10` | 사용자 게시글 조회 (size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| GET | `/api/sns/feed/explore?sort=popular&page=0&size=10` | 탐색 피드 조회 (sort: popular, recent, size: 1~100) | 200, 400 page·size 범위 벗어남 |
+| DELETE | `/api/sns/feed/{postId}` | 게시글 삭제 (댓글, 좋아요 포함) | 200 (본문 없음), 403 작성자가 아님, 404 게시글 없음 |
+| GET | `/api/sns/feed/today-shots?limit=10` | 오늘의 인증샷 조회 (limit: 1~100) | 200, 400 limit 범위 벗어남 |
 
 **요청: 게시글 등록** (선택: mediaIds)
 
@@ -298,6 +310,7 @@ true
   "likeCount": 12,
   "commentCount": 3,
   "liked": true,
+  "authorId": "7c5d9e02-1b4f-4a86-b3c7-52e8f1a0d944",
   "authorNickname": "혼술러",
   "authorProfileUrl": "https://...",
   "medias": [{ "mediaId": 15, "url": "https://...", "contentType": "image/jpeg", "sortOrder": 0 }],
@@ -331,9 +344,9 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/sns/posts/{postId}/comments` | 댓글 등록 | 200, 400 대댓글에 댓글 작성, 404 게시글 없음·댓글 없음 |
-| PUT | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 수정 | 200, 400 빈 내용, 403 작성자가 아님, 404 댓글 없음 |
-| DELETE | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 삭제 | 200, 403 작성자가 아님, 404 댓글 없음 |
+| POST | `/api/sns/posts/{postId}/comments` | 댓글 등록 | 200, 400 빈 내용·20,000자 초과·대댓글에 댓글 작성, 404 게시글 없음·댓글 없음 |
+| PUT | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 수정 | 200, 400 빈 내용·20,000자 초과, 403 작성자가 아님, 404 댓글 없음 |
+| DELETE | `/api/sns/posts/{postId}/comments/{commentId}` | 댓글 삭제 (대댓글 포함) | 200, 403 작성자가 아님, 404 게시글 없음·댓글 없음 |
 | GET | `/api/sns/posts/{postId}/comments` | 댓글 목록 조회 | 200 |
 | GET | `/api/sns/posts/{postId}/comments/replies/{parentId}` | 대댓글 목록 조회 | 200 |
 
@@ -381,10 +394,16 @@ true
 | GET | `/api/sns/posts/{postId}/like` | 좋아요 여부 확인 | 200 |
 | GET | `/api/sns/posts/{postId}/like-count` | 좋아요 수 조회 | 200 |
 
-**응답: 좋아요 등록, 좋아요 취소**
+**응답: 좋아요 등록**
 
 ```json
 { "liked": true, "likeCount": 12 }
+```
+
+**응답: 좋아요 취소**
+
+```json
+{ "liked": false, "likeCount": 11 }
 ```
 
 **응답: 좋아요 여부 확인**
@@ -404,7 +423,7 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/sns/users/{userId}/profile` | SNS 프로필 조회 | 200, 404 사용자 없음 |
-| POST | `/api/sns/users/{targetId}/follow` | 팔로우 등록 | 200, 400 자기 자신을 팔로우 |
+| POST | `/api/sns/users/{targetId}/follow` | 팔로우 등록 | 200, 400 자기 자신을 팔로우, 404 사용자 없음 |
 | DELETE | `/api/sns/users/{targetId}/follow` | 팔로우 취소 | 200 |
 | GET | `/api/sns/users/{targetId}/follow` | 팔로우 여부 확인 | 200 |
 | GET | `/api/sns/users/{targetId}/followers` | 팔로워 목록 조회 | 200 |
@@ -460,9 +479,9 @@ true
 
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
-| POST | `/api/upload/presigned/profile` | 프로필 업로드 URL 발급 | 200, 400 허용하지 않는 형식 또는 크기 |
-| POST | `/api/upload/presigned` | 업로드 URL 발급 | 200, 400 허용하지 않는 형식 또는 크기 |
-| POST | `/api/upload/complete` | 업로드 완료 등록 | 200, 400 업로드되지 않은 파일·허용하지 않는 형식 또는 크기, 403 본인의 파일이 아님 |
+| POST | `/api/upload/presigned/profile` | 프로필 업로드 URL 발급 | 200, 400 파일 이름 없음·허용하지 않는 형식 또는 크기 |
+| POST | `/api/upload/presigned` | 업로드 URL 발급 | 200, 400 파일 이름 없음·허용하지 않는 형식 또는 크기 |
+| POST | `/api/upload/complete` | 업로드 완료 등록 | 200, 400 fileKey·purpose 없음·업로드되지 않은 파일·허용하지 않는 형식 또는 크기, 403 본인의 파일이 아님 |
 
 **요청: 프로필 업로드 URL 발급**
 
@@ -531,11 +550,11 @@ true
 | 메서드 | 경로 | 설명 | 응답 |
 |---|---|---|---|
 | GET | `/api/tosspay/subscription` | 구독권 목록 조회 | 200 |
-| POST | `/api/tosspay/info` | 결제 정보 저장 | 200, 400 구독권 없음·구독권 가격 불일치 |
+| POST | `/api/tosspay/info` | 결제 정보 저장 | 200, 400 orderId·method 없음·이미 사용한 주문 번호·구독권 없음·구독권 가격 불일치 |
 | POST | `/api/tosspay/confirm` | 결제 승인 | 200, 400 주문 없음·주문 금액 불일치·구독권 없음, 403 본인의 결제가 아님, 502 토스 오류 |
 | POST | `/api/tosspay/deposits/check` | 가상계좌 입금 확인 | 200 |
 | POST | `/api/tosspay/cancel` | 결제 취소 | 200, 400 주문 없음, 403 본인의 결제가 아님, 502 토스 오류 |
-| POST | `/api/tosspay/order/{orderKey}` | 주문 조회 | 200, 502 토스 오류 |
+| POST | `/api/tosspay/order/{orderKey}` | 주문 조회 | 200, 400 주문 없음, 403 본인의 결제가 아님 |
 
 **응답: 구독권 목록 조회**
 
@@ -589,23 +608,6 @@ ok
 { "orderId": "1c7e0b52-93d4-4f1a-8f0e-5b7a2d6c4e10" }
 ```
 
-**응답: 주문 조회**
-
-```json
-{
-  "orderName": "혼밤 프리미엄 1개월",
-  "paidAt": null,
-  "method": "카드",
-  "amount": 0,
-  "discount": 0,
-  "paymentStatus": null,
-  "bank": null,
-  "accountNumber": null,
-  "depositDueAt": null,
-  "orderId": null
-}
-```
-
 ## 레시피
 
 | 메서드 | 경로 | 설명 | 응답 |
@@ -632,10 +634,10 @@ ok
 | 구분 | 주소 | 설명 |
 |---|---|---|
 | CONNECT | `/ws-chat` (SockJS) | 헤더 `ticket: <발급받은 티켓>` |
-| SEND | `/app/chat/send` | 메시지 전송 |
+| SEND | `/app/chat/send` | 메시지 전송 (로그인한 사용자만). `/topic` 등 다른 주소로 보내면 ERROR를 받고 연결이 끊긴다 |
 | SUBSCRIBE | `/topic/chat.room.{roomUuid}` | 새 메시지 (참여자만) |
 | SUBSCRIBE | `/topic/chat.room.{roomUuid}.read` | 읽음 상태 변경 (참여자만) |
-| SUBSCRIBE | `/topic/chat.summary.{userId}` | 안 읽은 수 변경 (본인만) |
+| SUBSCRIBE | `/topic/chat.summary.{userId}` | 채팅방 목록 변경 (본인만) |
 | SUBSCRIBE | `/topic/notifications/{userId}` | 알림 (본인만) |
 
 **요청: 메시지 전송** (messageType: TEXT, FILE, IMAGE, VIDEO, SYSTEM)
@@ -675,6 +677,7 @@ ok
   "type": "READ_UPDATE",
   "body": {
     "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10",
+    "previousMessageId": 117,
     "messageId": 120,
     "unReadUserCount": 0,
     "readerId": "7c5d9e02-1b4f-4a86-b3c7-52e8f1a0d944"
@@ -682,12 +685,27 @@ ok
 }
 ```
 
-**수신: 안 읽은 수 변경**
+**수신: 채팅방 목록 변경** (새 메시지. 보낸 사람에게는 unReadCount 없음)
 
 ```json
 {
   "type": "ROOM_SUMMARY_UPDATE",
-  "body": { "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10", "unReadCount": 3 }
+  "body": {
+    "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10",
+    "unReadCount": 3,
+    "lastMessageId": 120,
+    "lastMessage": "오늘 뭐 마셔?",
+    "lastMessageTime": "2026-12-24T21:30:00"
+  }
+}
+```
+
+**수신: 채팅방 목록 변경** (메시지를 읽음)
+
+```json
+{
+  "type": "ROOM_SUMMARY_UPDATE",
+  "body": { "roomUuid": "9b2f6c1e-0d3a-4e55-8a57-1f0c2f9f7a10", "unReadCount": 0 }
 }
 ```
 

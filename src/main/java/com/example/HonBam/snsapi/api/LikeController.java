@@ -37,7 +37,7 @@ public class LikeController {
         likeService.removeLike(userInfo.getUserId(), postId);
         int likeCount = likeService.getLikeCount(postId);
 
-        return ResponseEntity.ok(new LikeStatusResponse(true, likeCount));
+        return ResponseEntity.ok(new LikeStatusResponse(false, likeCount));
     }
 
     // 좋아요 여부 조회

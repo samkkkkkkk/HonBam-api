@@ -25,6 +25,9 @@ public interface UserRepository
     // 닉네임 중복 체크
     boolean existsByNickname(String value);
 
+    // 대소문자만 바꿀 때 자기 닉네임과 겹치지 않도록 본인은 제외한다
+    boolean existsByNicknameAndIdNot(String nickname, String excludedId);
+
     // 특정 ID를 제외한 모든 사용자 조회
     List<User> findAllByIdNot(String id);
 

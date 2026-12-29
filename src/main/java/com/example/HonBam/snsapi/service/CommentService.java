@@ -9,7 +9,6 @@ import com.example.HonBam.snsapi.dto.request.CommentCreateRequestDTO;
 import com.example.HonBam.snsapi.dto.request.CommentUpdateRequestDTO;
 import com.example.HonBam.snsapi.dto.response.CommentResponseDTO;
 import com.example.HonBam.snsapi.entity.Comment;
-import com.example.HonBam.snsapi.entity.Post;
 import com.example.HonBam.snsapi.repository.CommentRepository;
 import com.example.HonBam.snsapi.repository.PostRepository;
 import com.example.HonBam.upload.service.PresignedUrlService;
@@ -46,6 +45,7 @@ public class CommentService {
     // 댓글 작성
     @Transactional
     public CommentResponseDTO createComment(String userId, Long postId, CommentCreateRequestDTO requestDTO) {
+        lockPost(postId);
 
         if (requestDTO.getParentId() != null) {
             Comment parent = commentRepository.findByIdAndPostId(requestDTO.getParentId(), postId)
@@ -55,8 +55,6 @@ public class CommentService {
                 throw new BadRequestException("대댓글에 댓글을 작성할 수 없습니다.");
             }
         }
-
-        Post post = postRepository.findById(postId).orElseThrow(() -> new PostNotFoundException("게시글이 존재하지 않습니다."));
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new UserNotFoundException("사용자를 찾을 수 없습니다."));
@@ -96,23 +94,32 @@ public class CommentService {
         return convertToCommentDTO(comment);
     }
 
-    // 댓글 삭제
+    // 댓글 삭제. 부모가 없는 대댓글은 목록에 나오지 않으므로 대댓글도 함께 삭제한다.
     @Transactional
-    public void deleteComment(String userId, Long commentId) {
-        Comment comment = commentRepository.findById(commentId)
+    public void deleteComment(String userId, Long postId, Long commentId) {
+        lockPost(postId);
+
+        Comment comment = commentRepository.findByIdAndPostId(commentId, postId)
                 .orElseThrow(() -> new CommentNotFoundException("댓글을 찾을 수 없습니다."));
 
         if (!comment.getAuthorId().equals(userId)) {
             throw new CustomUnauthorizedException("본인 댓글만 삭제할 수 있습니다.");
         }
 
-        commentRepository.delete(comment);
+        List<Long> ids = commentRepository.findByPostIdAndParentIdOrderByCreatedAt(postId, commentId).stream()
+                .map(Comment::getId)
+                .collect(Collectors.toList());
+        ids.add(commentId);
+        commentRepository.deleteAllByIdInBatch(ids);
 
-        int updated = postRepository.decreaseCommentCount(comment.getPostId());
-        if (updated == 0) {
-            throw new IllegalStateException("댓글 삭제는 완료 되었지만 댓글 수 감소 처리에 실패했습니다.");
-        }
+        postRepository.updateCommentCount(postId, commentRepository.countByPostId(postId).intValue());
+    }
 
+    // 같은 게시글의 댓글 등록과 삭제를 한 번에 하나씩 진행시킨다. (삭제하는 댓글에 대댓글이 달리지 않도록)
+    // ※ 트랜잭션의 첫 조회여야 이후 조회가 먼저 끝난 요청의 결과를 본다.
+    private void lockPost(Long postId) {
+        postRepository.findByIdForUpdate(postId)
+                .orElseThrow(() -> new PostNotFoundException("게시글이 존재하지 않습니다."));
     }
 
     // 특정 댓글의 대댓글 목록
@@ -159,8 +166,12 @@ public class CommentService {
     }
 
     private CommentResponseDTO convertToCommentDTO(Comment comment) {
-        User author = userRepository.findById(comment.getAuthorId())
-                .orElseThrow(() -> new UserNotFoundException("댓글 작성자를 찾을 수 없습니다."));
+        User author = userRepository.findById(comment.getAuthorId()).orElse(null);
+
+        // 탈퇴한 회원의 댓글도 남아 있다. 하나 때문에 목록 전체가 실패하지 않도록 이름만 바꿔 보여준다.
+        if (author == null) {
+            return CommentResponseDTO.from(comment, "탈퇴한 회원", null);
+        }
 
         String authorNickname = author.getNickname();
         String profileUrl = resolveAuthorProfileUrl(author);

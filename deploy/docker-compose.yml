@@ -1,0 +1,112 @@
+# 운영용 구성. 실행 방법은 README.md에 있다.
+name: honbam
+
+x-common: &common
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  nginx:
+    <<: *common
+    build:
+      context: ../../HonBamProject
+      args:
+        VITE_API_BASE_URL: https://${DOMAIN:?}
+        VITE_APP_KAKAO_KEY: ${KAKAO_MAP_KEY:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?}
+    volumes:
+      - ./nginx/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ./nginx/90-reload-certificate.sh:/docker-entrypoint.d/90-reload-certificate.sh:ro
+      - certificates:/etc/letsencrypt:ro
+      - acme-challenge:/var/www/certbot:ro
+    depends_on:
+      - api
+
+  # 12시간마다 확인해, 만료가 가까우면 인증서를 갱신한다
+  certbot:
+    <<: *common
+    image: certbot/certbot:latest
+    entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --quiet --webroot -w /var/www/certbot; sleep 12h & wait $$!; done'
+    volumes:
+      - certificates:/etc/letsencrypt
+      - acme-challenge:/var/www/certbot
+
+  api:
+    <<: *common
+    build:
+      context: ..
+    mem_limit: 1536m
+    environment:
+      TZ: Asia/Seoul
+      # 메모리가 부족하면 멈춘 채로 남지 않고 종료해, restart 설정으로 다시 시작하게 한다
+      JAVA_TOOL_OPTIONS: -XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError
+      DOMAIN: ${DOMAIN:?}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      KAKAO_CLIENT_ID: ${KAKAO_CLIENT_ID:?}
+      KAKAO_CLIENT_SECRET: ${KAKAO_CLIENT_SECRET:?}
+      TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:?}
+      TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:?}
+      GCS_BUCKET: ${GCS_BUCKET:?}
+    volumes:
+      - ./application.yml:/app/config/application.yml:ro
+      - type: bind
+        source: ./secrets/gcs-key.json
+        target: /run/secrets/gcs-key.json
+        read_only: true
+        bind:
+          create_host_path: false # 파일이 없으면 빈 폴더를 만들지 않고 오류를 낸다
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  # DB와 Redis는 ports를 지정하지 않아 외부에서 접속할 수 없다
+  mysql:
+    <<: *common
+    image: mysql:8.0
+    command: >
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_general_ci
+      --local-infile=1
+    environment:
+      TZ: Asia/Seoul
+      LANG: C.UTF-8
+      MYSQL_DATABASE: honbam
+      MYSQL_USER: honbam
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?}
+      RECIPE_CSV: /seed/cocktail_recipe.csv
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ../init:/docker-entrypoint-initdb.d:ro
+      # /var/lib/mysql-files에 두면 MySQL이 파일 소유자를 바꾸려다 시작하지 못한다
+      - ../seed:/seed:ro
+    healthcheck:
+      # localhost로 확인하면 초기 데이터를 넣는 임시 서버에도 응답하므로 TCP로 확인한다
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    <<: *common
+    image: redis:8
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+
+volumes:
+  mysql-data:
+  redis-data:
+  certificates:
+  acme-challenge:

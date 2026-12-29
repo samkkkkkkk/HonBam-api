@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.ui.Model;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
@@ -38,7 +39,7 @@ public class WidgetController {
 
     @PostMapping("/info")
     public ResponseEntity<?> paymentInfo(@AuthenticationPrincipal TokenUserInfo userInfo,
-                                         @RequestBody PaymentInfoRequestDTO requestDTO) {
+                                         @Validated @RequestBody PaymentInfoRequestDTO requestDTO) {
         log.info("/api/tosspay/info 요청이 들어옴");
         tossService.savePaymentInfo(requestDTO, userInfo);
         return ResponseEntity.ok().body("ok");
@@ -68,7 +69,7 @@ public class WidgetController {
     @PostMapping("/order/{orderKey}")
     public ResponseEntity<?> tossOrder(@AuthenticationPrincipal TokenUserInfo userInfo,
                                        @PathVariable(value = "orderKey") String orderKey) {
-        TossPaymentResponseDTO responseDTO = tossService.getOrderInfoByOrderId(orderKey);
+        TossPaymentResponseDTO responseDTO = tossService.getOrderInfo(orderKey, userInfo);
         return ResponseEntity.ok().body(responseDTO);
     }
 

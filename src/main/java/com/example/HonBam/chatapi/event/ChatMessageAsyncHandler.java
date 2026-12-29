@@ -60,7 +60,7 @@ public class ChatMessageAsyncHandler {
             // 락 보유 시간을 줄이기 위해 반드시 마지막에 실행한다.
             chatRoomUpdateService.updateLastMessage(
                     event.getRoomId(),
-                    makePreview(message),
+                    message.toPreview(),
                     message.getTimestamp(),
                     message.getId()
             );
@@ -116,7 +116,7 @@ public class ChatMessageAsyncHandler {
 
         chatEventBroadcaster.sendChatMessage(roomUuid, responseDTO);
         // summary 브로드캐스트
-        chatEventBroadcaster.broadcastRoomSummaryForParticipants(roomUuid, participants, unreadMap, senderId);
+        chatEventBroadcaster.broadcastNewMessageSummary(roomUuid, participants, unreadMap, message);
 
         // 알림 이벤트 발행
         List<String> targetUserIds = participants.stream()
@@ -128,22 +128,6 @@ public class ChatMessageAsyncHandler {
             eventPublisher.publishEvent(
                     ChatMessageCreateEvent.of(message, roomUuid, targetUserIds)
             );
-        }
-    }
-
-    private String makePreview(ChatMessage message) {
-        switch (message.getMessageType()) {
-            case TEXT:
-            case SYSTEM:
-                return message.getContent();
-            case FILE:
-                return "[파일]";
-            case IMAGE:
-                return "[사진]";
-            case VIDEO:
-                return "[영상]";
-            default:
-                return "";
         }
     }
 }

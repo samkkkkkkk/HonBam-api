@@ -21,6 +21,7 @@ public class PostResponseDTO {
     private int commentCount;
     private boolean liked;
 
+    private String authorId;
     private String authorNickname;
     private String authorProfileUrl;
 
@@ -41,6 +42,7 @@ public class PostResponseDTO {
                 .likeCount(post.getLikeCount())
                 .commentCount(post.getCommentCount())
                 .liked(liked)
+                .authorId(post.getAuthorId())
                 .authorNickname(authorNickname)
                 .authorProfileUrl(authorProfileUrl)
                 .medias(medialist)

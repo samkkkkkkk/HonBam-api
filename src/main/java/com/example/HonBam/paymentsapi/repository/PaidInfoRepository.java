@@ -24,4 +24,9 @@ public interface PaidInfoRepository extends JpaRepository<PaidInfo, Long> {
 
     List<PaidInfo> findByUser_IdAndPaymentStatus(String userId, String paymentStatus);
 
+    // 탈퇴한 회원의 결제 기록은 지우지 않고 회원 연결만 끊는다
+    @Modifying
+    @Query("UPDATE PaidInfo p SET p.user = null WHERE p.user.id = :userId")
+    void detachUser(@Param("userId") String userId);
+
 }

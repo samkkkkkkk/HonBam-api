@@ -41,7 +41,7 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
         ProviderProfile profile = mapProfile(registrationId, attributes);
 
         if (profile.getEmail() == null || profile.getEmail().isBlank()) {
-            throw new OAuth2AuthenticationException(" 서비스 제공자(네이버/카카오)의 이메일 동의가 필요합니다.");
+            throw new OAuth2AuthenticationException("email_required");
         }
 
         LoginProvider provider = LoginProvider.from(registrationId);
@@ -108,11 +108,12 @@ public class CustomOAuth2UserService implements OAuth2UserService<OAuth2UserRequ
             }
             case "kakao": {
                 String id = str(attrs.get("id"));
-                Map<String, Object> kakao_account = (Map<String, Object>) attrs.get("kakao_account");
+                // 사용자가 동의하지 않은 항목은 응답에 없다
+                Map<String, Object> kakao_account = (Map<String, Object>) attrs.getOrDefault("kakao_account", Map.of());
                 String email = str(kakao_account.get("email"));
 
-                Map<String, Object> profile = (Map<String, Object>) kakao_account.get("profile");
-                String nickname = str(profile.get("nickname"));
+                Map<String, Object> profile = (Map<String, Object>) kakao_account.getOrDefault("profile", Map.of());
+                String nickname = str(profile.getOrDefault("nickname", "혼밤 회원"));
                 String image = str(profile.get("profile_image_url"));
 
                 return new ProviderProfile(id, email, nickname, nickname, image);

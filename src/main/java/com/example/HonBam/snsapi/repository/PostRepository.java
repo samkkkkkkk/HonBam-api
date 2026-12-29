@@ -17,7 +17,7 @@ import java.util.Optional;
 public interface PostRepository extends JpaRepository<Post, Long> {
     Page<Post> findByAuthorIdInOrderByIdDesc(Iterable<String> followingIds, Pageable pageable);
 
-    @Query("SELECT p.id FROM Post p WHERE p.authorId = :authorId ORDER BY p.createdAt DESC")
+    @Query("SELECT p.id FROM Post p WHERE p.authorId = :authorId ORDER BY p.createdAt DESC, p.id DESC")
     Page<Long> findPostIdsByAuthorId(@Param("authorId") String authorId, Pageable pageable);
 
     @Query("SELECT DISTINCT p " +
@@ -27,10 +27,11 @@ public interface PostRepository extends JpaRepository<Post, Long> {
            "WHERE p.id IN :ids ")
     List<Post> findAllWithMediaByIdIn(@Param("ids") List<Long> ids);
 
-    @Query("SELECT p.id FROM Post p ORDER BY p.createdAt DESC")
+    // 순서가 같은 글이 있으면 페이지마다 순서가 달라져 글이 겹치거나 빠지므로, 모든 목록은 id까지 정렬한다
+    @Query("SELECT p.id FROM Post p ORDER BY p.createdAt DESC, p.id DESC")
     Page<Long> findAllPostIdsOrderByCreatedAtDesc(Pageable pageable);
 
-    @Query("SELECT p.id FROM Post p ORDER BY p.likeCount DESC")
+    @Query("SELECT p.id FROM Post p ORDER BY p.likeCount DESC, p.id DESC")
     Page<Long> findAllPostIdsOrderByLikeCountDesc(Pageable pageable);
 
     List<Post> findByAuthorIdOrderByCreatedAtDesc(String authorId, Pageable pageable);
@@ -41,7 +42,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
            "FROM Post p " +
            "WHERE p.authorId IN (" +
            "SELECT f.id.followingId  FROM Follow f WHERE f.id.followerId  = :userId) " +
-           "ORDER BY p.createdAt DESC")
+           "ORDER BY p.createdAt DESC, p.id DESC")
     List<Long> findFeedPostIds(@Param("userId") String userId, Pageable pageable);
 
     // commentCount
@@ -50,12 +51,12 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     int increaseCommentCount(@Param("postId") Long postId);
 
     @Modifying
-    @Query("UPDATE Post p SET p.commentCount = p.commentCount - 1 WHERE p.id = :postId AND p.commentCount > 0")
-    int decreaseCommentCount(@Param("postId") Long postId);
+    @Query("UPDATE Post p SET p.commentCount = :count WHERE p.id = :postId")
+    int updateCommentCount(@Param("postId") Long postId, @Param("count") int count);
 
 
     // 게시글 행 비관적 락 (SELECT ... FOR UPDATE, DB별 문법은 Hibernate Dialect가 생성)
-    // 같은 게시글의 좋아요 등록/취소를 직렬화하여 중복 확인 → 저장 사이의 경쟁 조건 차단
+    // 같은 게시글의 좋아요와 댓글의 등록/취소를 직렬화하여 중복 확인 → 저장 사이의 경쟁 조건 차단
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT p FROM Post p WHERE p.id = :postId")
     Optional<Post> findByIdForUpdate(@Param("postId") Long postId);
