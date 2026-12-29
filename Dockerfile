@@ -13,7 +13,7 @@ COPY src src/
 RUN chmod +x gradlew && sed -i 's/\r$//' gradlew
 
 # 의존성 캐시 재사용
-RUN ./gradlew clean build -x test --no-daemon
+RUN --mount=type=cache,target=/root/.gradle ./gradlew bootJar --no-daemon
 
 # --- 2단계: 런타임 ---
 FROM eclipse-temurin:17-jre

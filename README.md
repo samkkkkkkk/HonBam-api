@@ -140,13 +140,7 @@ Access Token이 만료되면 Refresh Token을 새것으로 바꾸고 원래 요�
 ```bash
 git clone https://github.com/samkkkkkkk/HonBam-api.git
 cd HonBam-api
-chmod +x gradlew init/02_import.sh
-```
-
-macOS와 Linux에서는 레시피 초기 데이터의 줄바꿈이 LF이므로, 가져오기 스크립트도 맞춰 줍니다.
-
-```bash
-perl -pi -e 's/\\r\\n/\\n/' init/02_import.sh
+chmod +x gradlew
 ```
 
 ### 2. MySQL과 Redis 실행
@@ -240,13 +234,6 @@ app:
     redirect:
       success: http://localhost:3000/oauth2/success
       failure: http://localhost:3000/oauth2/failure
-  rabbitmq: # 현재 사용하지 않지만 값이 없으면 서버가 실행되지 않습니다
-    stomp:
-      host: localhost
-      port: 61613
-      username: guest
-      password: guest
-      virtual-host: /
 
 kakao:
   client_id: dummy
@@ -322,6 +309,10 @@ INSERT INTO hb_subscription (period, price, order_name)
 VALUES (30, 10000, '1개월 구독권'), (180, 50000, '6개월 구독권'), (365, 90000, '1년 구독권');
 SQL
 ```
+
+### 5. 배포
+
+VM 한 대에 nginx, 백엔드, MySQL, Redis를 Docker Compose로 올립니다. 구성 파일과 명령은 [배포 안내](deploy/README.md)에 있습니다.
 
 ---
 
