@@ -1,0 +1,88 @@
+# 운영용 설정. 비밀값은 적지 않고 .env에서 받는다(docker-compose.yml의 api.environment).
+server:
+  port: 8181
+  # nginx가 알려 준 HTTPS와 도메인을 사용한다. 없으면 소셜 로그인 콜백 주소가 http로 만들어진다
+  forward-headers-strategy: native
+
+spring:
+  datasource:
+    url: jdbc:mysql://mysql:3306/honbam?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: honbam
+    password: ${MYSQL_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: update
+  data:
+    redis:
+      host: redis
+      port: 6379
+  security:
+    oauth2:
+      client:
+        registration:
+          kakao:
+            client-id: ${KAKAO_CLIENT_ID}
+            client-secret: ${KAKAO_CLIENT_SECRET}
+            authorization-grant-type: authorization_code
+            client-authentication-method: client_secret_post
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          kakao:
+            authorization-uri: https://kauth.kakao.com/oauth/authorize
+            token-uri: https://kauth.kakao.com/oauth/token
+            user-info-uri: https://kapi.kakao.com/v2/user/me
+            user-name-attribute: id
+
+jwt:
+  secret: ${JWT_SECRET}
+
+auth:
+  token:
+    access-expire-minutes: 30
+    refresh-expire-days: 14
+  cookie:
+    access:
+      max-age-minutes: 30
+      http-only: true
+      secure: true
+      same-site: Lax
+      path: /
+    refresh:
+      max-age-days: 14
+      http-only: true
+      secure: true
+      same-site: Lax
+      path: /
+
+app:
+  allowed-origins: https://${DOMAIN}
+  oauth2:
+    redirect:
+      success: https://${DOMAIN}/oauth2/success
+      failure: https://${DOMAIN}/oauth2/failure
+
+kakao:
+  client_id: ${KAKAO_CLIENT_ID}
+  client_secret: ${KAKAO_CLIENT_SECRET}
+  redirect_url: https://${DOMAIN}/oauth/redirected/HonBam
+
+storage:
+  provider: gcs
+  gcs:
+    bucket: ${GCS_BUCKET}
+    credentials-path: /run/secrets/gcs-key.json
+
+payment:
+  toss:
+    test_client_api_key: ${TOSS_CLIENT_KEY}
+    test_secret_api_key: ${TOSS_SECRET_KEY}
+    success_url: https://${DOMAIN}/success
+    fail_url: https://${DOMAIN}/fail
+
+upload:
+  path: ./honbam_upload
+
+# SQL 로그에 이메일 같은 입력값이 그대로 남으므로 끈다
+decorator:
+  datasource:
+    enabled: false

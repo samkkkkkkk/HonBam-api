@@ -110,3 +110,8 @@ tasks.named('bootBuildImage') {
 tasks.named('test') {
     useJUnitPlatform()
 }
+
+// 실행할 수 없는 plain jar를 만들지 않는다. Dockerfile이 build/libs의 jar 하나를 복사한다
+tasks.named('jar') {
+    enabled = false
+}

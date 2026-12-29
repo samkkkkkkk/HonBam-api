@@ -36,25 +36,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         this.stompAuthInterceptor = stompAuthInterceptor;
     }
 
-    @Value("${app.rabbitmq.stomp.host}")
-    private String relayHost;
-
-    @Value("${app.rabbitmq.stomp.port}")
-    private int relayPort;
-
-    @Value("${app.rabbitmq.stomp.username}")
-    private String clientLogin;
-
-    @Value("${app.rabbitmq.stomp.password}")
-    private String clientPasscode;
-
-    @Value("${app.rabbitmq.stomp.virtual-host}")
-    private String virtualHost;
+    @Value("${app.allowed-origins}")
+    private String[] allowedOrigins;
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         registry.addEndpoint("/ws-chat")
-                .setAllowedOriginPatterns("http://localhost:3000", "http://127.0.0.1:3000")
+                .setAllowedOriginPatterns(allowedOrigins)
                 .withSockJS()
                 .setSessionCookieNeeded(true);
     }

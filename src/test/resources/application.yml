@@ -76,13 +76,6 @@ app:
     redirect:
       success: http://localhost:3000/oauth2/success
       failure: http://localhost:3000/oauth2/failure
-  rabbitmq:
-    stomp:
-      host: localhost
-      port: 61613
-      username: test
-      password: test
-      virtual-host: /
 
 kakao:
   client_id: test

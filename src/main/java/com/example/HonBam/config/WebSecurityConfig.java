@@ -1,5 +1,6 @@
 package com.example.HonBam.config;
 
+import com.example.HonBam.auth.EmailConsentRequestResolver;
 import com.example.HonBam.auth.service.CustomOAuth2UserService;
 import com.example.HonBam.auth.OAuth2FailureHandler;
 import com.example.HonBam.auth.OAuth2SuccessHandler;
@@ -9,6 +10,7 @@ import com.example.HonBam.exception.dto.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
@@ -43,7 +45,11 @@ public class WebSecurityConfig {
     private final OAuth2SuccessHandler oAuth2SuccessHandler;
     private final OAuth2FailureHandler oAuth2FailureHandler;
     private final CustomOAuth2UserService customOAuth2UserService;
+    private final EmailConsentRequestResolver emailConsentRequestResolver;
     private final ObjectMapper objectMapper;
+
+    @Value("${app.allowed-origins}")
+    private List<String> allowedOrigins;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -130,6 +136,7 @@ public class WebSecurityConfig {
                         .anyRequest().authenticated()
                 )
                 .oauth2Login(oauth -> oauth
+                        .authorizationEndpoint(a -> a.authorizationRequestResolver(emailConsentRequestResolver))
                         .userInfoEndpoint(u -> u.userService(customOAuth2UserService))
                         .successHandler(oAuth2SuccessHandler)
                         .failureHandler(oAuth2FailureHandler)
@@ -147,10 +154,7 @@ public class WebSecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration conf = new CorsConfiguration();
         conf.setAllowCredentials(true);
-        conf.setAllowedOriginPatterns(List.of(
-                "http://localhost:*",
-                "http://127.0.0.1:*"
-        ));
+        conf.setAllowedOriginPatterns(allowedOrigins);
         conf.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         conf.setAllowedHeaders(Arrays.asList("Content-Type", "Authorization", "X-CSRF-Token"));
         // 필요 시 클라이언트에 노출할 헤더

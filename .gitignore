@@ -72,3 +72,8 @@ out/
 
 # 벤치마크 문서는 로컬에만 보관한다
 /docs/benchmark/
+
+# 배포 설정은 비밀값을 .env에서 읽으므로 추적한다. .env와 키 파일은 추적하지 않는다
+!/deploy/*.yml
+!/deploy/.env.example
+/deploy/secrets/
